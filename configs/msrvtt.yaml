@@ -1,0 +1,26 @@
+dataset: msrvtt
+task_type: retrieval
+modality_a: video
+modality_b: audio
+hf_repo_a: LanguageBind/LanguageBind_Video_FT
+hf_repo_b: LanguageBind/LanguageBind_Audio_FT
+split_layer: 18
+num_thoughts: 4
+bottleneck_ratio: 0.5
+max_rounds: 3
+num_frames: 8
+train:
+  stage1_epochs: 2
+  stage2_epochs: 6
+  batch_size: 32
+  lr_stage1: 5.0e-4
+  lr_stage2: 3.0e-4
+  weight_decay: 0.01
+  corrupt_prob: 0.40
+  w_cross: 1.0
+  w_lang: 1.0
+  w_tri_geo: 0.5
+  w_mono: 0.3
+  w_corr: 0.35
+  w_bridge: 0.35
+  w_anchor: 0.05
