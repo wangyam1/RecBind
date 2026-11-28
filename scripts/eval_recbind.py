@@ -113,6 +113,7 @@ def main() -> None:
     if model.arbitrator is not None and not model.arbitrator.anchors_initialized:
         model.arbitrator.set_semantic_anchors(text_anchors)
 
+    print(f"[Eval] Running clean evaluation ({topology}, R={num_rounds})...", flush=True)
     out: Dict[str, object] = {
         "dataset": cfg["dataset"],
         "topology": topology,
@@ -121,10 +122,25 @@ def main() -> None:
     }
 
     if args.halt_sweep and topology not in ("zero_shot", "late_fusion"):
+        # Cache mid features in memory once across all 7 halt thresholds (7x faster!)
+        print("[Eval] Caching mid-layer features for adaptive halting Pareto sweep...", flush=True)
+        cached_batches = []
+        with torch.no_grad():
+            for batch in clean_loader:
+                ha = suite.encoders[mod_a].encode_early(batch["mod_a"].to(device=device, dtype=dtype)).cpu()
+                hb = suite.encoders[mod_b].encode_early(batch["mod_b"].to(device=device, dtype=dtype)).cpu()
+                cached_batches.append({
+                    "h_mid_a": ha,
+                    "h_mid_b": hb,
+                    "label": batch["label"],
+                    "caption": batch["caption"],
+                    "sample_id": batch["sample_id"],
+                })
         pareto = {}
         for tau in (0.0, 0.25, 0.35, 0.45, 0.55, 0.65, 1.01):
+            print(f"  [Halt sweep] tau={tau:.2f}...", flush=True)
             pareto[f"tau={tau:.2f}"] = evaluate_recbind(
-                model, suite, clean_loader, task_type, class_protos, text_anchors, num_rounds, device, dtype, halt_threshold=tau
+                model, suite, cached_batches, task_type, class_protos, text_anchors, num_rounds, device, dtype, halt_threshold=tau
             )
         out["adaptive_halting_pareto"] = pareto
 
@@ -148,6 +164,7 @@ def main() -> None:
                 ("ir_missing", None, 0.0, "zero", 1.0),
             ]
         for sname, ca, sa, cb, sb in scenarios:
+            print(f"  [Stress] {sname}...", flush=True)
             sds, _ = build_test_ds(cfg, args.cache_dir, args.llvip_mode, args.max_samples, ca, sa, cb, sb)
             sloader = DataLoader(sds, batch_size=args.batch_size, shuffle=False, num_workers=args.num_workers)
             stress[sname] = evaluate_recbind(model, suite, sloader, task_type, class_protos, text_anchors, num_rounds, device, dtype)
