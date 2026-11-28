@@ -67,6 +67,9 @@ class LatentThoughtPooler(nn.Module):
             x = tokens.mean(dim=1)  # (B, N, D)
         else:
             x = tokens
+        target_dtype = self.tok_norm.weight.dtype
+        x = x.to(dtype=target_dtype)
+        embed = embed.to(dtype=target_dtype)
         bsz, seq_len, _ = x.shape
         x_n = self.tok_norm(x)
 
@@ -106,6 +109,7 @@ class InnerLink(nn.Module):
         nn.init.normal_(self.round_embed.weight, std=0.02)
 
     def forward(self, x: torch.Tensor, round_idx: int = 1) -> torch.Tensor:
+        x = x.to(dtype=self.pre_ln.weight.dtype)
         r_idx = min(round_idx, self.round_embed.num_embeddings - 1)
         r_vec = self.round_embed.weight[r_idx].view(1, 1, -1)
         h = self.pre_ln(x + r_vec)
@@ -137,6 +141,7 @@ class CrossModalOuterLink(nn.Module):
         self.gate = nn.Parameter(torch.full((out_dim,), init_gate))
 
     def forward_ungated(self, x: torch.Tensor) -> torch.Tensor:
+        x = x.to(dtype=self.ln_source.weight.dtype)
         h = self.ln_source(x)
         out = self.proj2(self.act(self.proj1(h))) + self.residual_proj(x)
         return self.ln_target(out)
@@ -168,6 +173,7 @@ class CrossModalThoughtBridge(nn.Module):
         self.out_ln = nn.LayerNorm(hidden_dim)
 
     def forward(self, s_self: torch.Tensor) -> torch.Tensor:
+        s_self = s_self.to(dtype=self.out_ln.weight.dtype)
         return self.out_ln(s_self + self.net(s_self))
 
 

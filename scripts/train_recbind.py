@@ -561,9 +561,11 @@ def main() -> None:
             scaler.scale(losses["loss"]).backward()
             scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(model.trainable_parameters(), 1.0)
+            old_scale = scaler.get_scale()
             scaler.step(opt)
             scaler.update()
-            sched.step()
+            if scaler.get_scale() >= old_scale:
+                sched.step()
 
             for k in meter:
                 meter[k].append(float(losses[k].item()))
