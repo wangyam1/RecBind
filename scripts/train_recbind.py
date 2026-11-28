@@ -307,7 +307,10 @@ def evaluate_recbind(
         elif task_type == "retrieval" and text_embs_cpu is not None:
             rm["text_retrieval"] = {
                 f"{mod_a}_single_to_text": compute_retrieval_metrics(ea_s @ text_embs_cpu.t()),
+                f"text_to_{mod_a}_single": compute_retrieval_metrics(text_embs_cpu @ ea_s.t()),
                 f"{mod_b}_single_to_text": compute_retrieval_metrics(eb_s @ text_embs_cpu.t()),
+                f"{mod_a}_joint_to_text": compute_retrieval_metrics(ea_j @ text_embs_cpu.t()),
+                f"{mod_b}_joint_to_text": compute_retrieval_metrics(eb_j @ text_embs_cpu.t()),
                 f"{mod_a}+{mod_b}_fused_to_text": compute_retrieval_metrics(ef_j @ text_embs_cpu.t()),
                 f"text_to_{mod_a}+{mod_b}_fused": compute_retrieval_metrics(text_embs_cpu @ ef_j.t()),
             }
