@@ -94,7 +94,11 @@ def main() -> None:
         text_anchors = class_protos
     else:
         import numpy as np
-        sample_caps = [clean_ds[i]["caption"] for i in np.linspace(0, len(clean_ds) - 1, min(64, len(clean_ds)), dtype=int)]
+        idxs = np.linspace(0, len(clean_ds) - 1, min(64, len(clean_ds)), dtype=int)
+        if hasattr(clean_ds, "samples"):
+            sample_caps = [str(clean_ds.samples[int(i)].get("caption", "a scene")) for i in idxs]
+        else:
+            sample_caps = [str(clean_ds[int(i)]["caption"]) for i in idxs]
         text_anchors = suite.encode_texts(sample_caps, device=device)
 
     model = RecBindModel(
