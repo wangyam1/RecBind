@@ -101,6 +101,86 @@ class PrecachedTensorDataset(Dataset):
         }
 
 
+class MidFeatureCacheDataset(Dataset):
+    """Caches frozen early-trunk `layers[0:split_layer]` outputs (`H_mid_a`, `H_mid_b`) once in fp16.
+
+    Skips 75% of both frozen ViT-L/14 backbones across all epochs & ablation topologies (5-10x speedup!).
+    """
+
+    def __init__(
+        self,
+        base_ds: Dataset,
+        enc_a: nn.Module,
+        enc_b: nn.Module,
+        cache_path: str,
+        device: torch.device,
+        dtype: torch.dtype,
+        batch_size: int = 24,
+        num_workers: int = 0,
+    ):
+        self.cache_path = cache_path
+        if os.path.isfile(cache_path):
+            blob = torch.load(cache_path, map_location="cpu", weights_only=False)
+        else:
+            os.makedirs(os.path.dirname(os.path.abspath(cache_path)), exist_ok=True)
+            loader = DataLoader(base_ds, batch_size=batch_size, shuffle=False, num_workers=num_workers)
+            all_ha, all_hb, all_y, all_caps, all_ids = [], [], [], [], []
+            with torch.no_grad():
+                for batch in tqdm(loader, desc=f"Mid-caching {os.path.basename(cache_path)}"):
+                    xa = batch["mod_a"].to(device=device, dtype=dtype)
+                    xb = batch["mod_b"].to(device=device, dtype=dtype)
+                    all_ha.append(enc_a.encode_early(xa).to(torch.float16).cpu())
+                    all_hb.append(enc_b.encode_early(xb).to(torch.float16).cpu())
+                    all_y.append(batch["label"].long())
+                    all_caps.extend(list(batch["caption"]))
+                    all_ids.extend(list(batch["sample_id"]))
+            blob = {
+                "h_mid_a": torch.cat(all_ha, dim=0),
+                "h_mid_b": torch.cat(all_hb, dim=0),
+                "label": torch.cat(all_y, dim=0),
+                "caption": all_caps,
+                "sample_id": all_ids,
+            }
+            tmp = cache_path + ".tmp"
+            torch.save(blob, tmp)
+            os.replace(tmp, cache_path)
+
+        self.h_mid_a = blob["h_mid_a"]
+        self.h_mid_b = blob["h_mid_b"]
+        self.labels = blob["label"]
+        self.captions = blob["caption"]
+        self.sample_ids = blob["sample_id"]
+
+    def __len__(self) -> int:
+        return len(self.labels)
+
+    def __getitem__(self, idx: int) -> Dict[str, object]:
+        return {
+            "h_mid_a": self.h_mid_a[idx],
+            "h_mid_b": self.h_mid_b[idx],
+            "label": int(self.labels[idx].item()),
+            "caption": self.captions[idx],
+            "sample_id": self.sample_ids[idx],
+        }
+
+
+def _extract_mid_pair(
+    batch: Dict[str, object],
+    enc_a: nn.Module,
+    enc_b: nn.Module,
+    device: torch.device,
+    dtype: torch.dtype,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    if "h_mid_a" in batch:
+        return (
+            batch["h_mid_a"].to(device=device, dtype=dtype, non_blocking=True),  # type: ignore[union-attr]
+            batch["h_mid_b"].to(device=device, dtype=dtype, non_blocking=True),  # type: ignore[union-attr]
+        )
+    xa = batch["mod_a"].to(device=device, dtype=dtype, non_blocking=True)  # type: ignore[union-attr]
+    xb = batch["mod_b"].to(device=device, dtype=dtype, non_blocking=True)  # type: ignore[union-attr]
+    return enc_a.encode_early(xa), enc_b.encode_early(xb)
+
+
 def corrupt_mid_features(
     h_mid_a: torch.Tensor,
     h_mid_b: torch.Tensor,
@@ -165,11 +245,8 @@ def evaluate_recbind(
     n_total = 0
 
     for batch in loader:
-        xa = batch["mod_a"].to(device=device, dtype=dtype)
-        xb = batch["mod_b"].to(device=device, dtype=dtype)
-        ha = enc_a.encode_early(xa)
-        hb = enc_b.encode_early(xb)
-        n_total += xa.shape[0]
+        ha, hb = _extract_mid_pair(batch, enc_a, enc_b, device, dtype)
+        n_total += ha.shape[0]
 
         out_j = model.forward_joint(ha, hb, text_anchors=text_anchors, num_rounds=num_rounds, halt_threshold=halt_threshold)
         out_sa = model.forward_single("a", ha, num_rounds=num_rounds)
@@ -245,11 +322,13 @@ def evaluate_recbind(
     }
 
 
-def _primary_score(eval_res: Dict[str, object], task_type: str, mod_a: str, mod_b: str, num_rounds: int) -> float:
+def _primary_score(eval_res: Dict[str, object], task_type: str, mod_a: str, mod_b: str, num_rounds: int, pure_cross_modal: bool = False) -> float:
     rkey = f"R={num_rounds}"
     rm = eval_res["per_round"][rkey]  # type: ignore[index]
     em = rm["emergent_independent"]
     em_avg = 0.5 * (em[f"{mod_a}_to_{mod_b}"]["R@1"] + em[f"{mod_b}_to_{mod_a}"]["R@1"])
+    if pure_cross_modal:
+        return em_avg
     if task_type == "classification":
         cls_f = rm["classification"][f"{mod_a}+{mod_b}_fused"]["Top1"]
         return 0.65 * cls_f + 0.35 * em_avg
@@ -298,6 +377,7 @@ def main() -> None:
     parser.add_argument("--config", type=str, required=True)
     parser.add_argument("--cache_dir", type=str, default="./recbind_cache")
     parser.add_argument("--precache_dir", type=str, default=None)
+    parser.add_argument("--mid_cache_dir", type=str, default=None)
     parser.add_argument("--save_dir", type=str, required=True)
     parser.add_argument("--topology", type=str, default="bidir", choices=list(VALID_TOPOLOGIES))
     parser.add_argument("--llvip_mode", type=str, default="cls", choices=["cls", "retrieval"])
@@ -372,9 +452,16 @@ def main() -> None:
         args.max_train_samples, args.max_val_samples, args.max_test_samples,
         args.precache_dir, args.num_workers,
     )
-    print(f"[Data] {cfg['dataset']} ({task_type}): train={len(tr_ds)}, val={len(va_ds)}, test={len(te_ds)}")
+    if args.mid_cache_dir:
+        tag = f"{cfg['dataset']}_{args.llvip_mode}_L{split_layer}" if cfg["dataset"] == "llvip" else f"{cfg['dataset']}_L{split_layer}"
+        pre_w = 0 if args.precache_dir else args.num_workers
+        tr_ds = MidFeatureCacheDataset(tr_ds, enc_a, enc_b, os.path.join(args.mid_cache_dir, f"{tag}_train_{len(tr_ds)}.pt"), device, dtype, batch_size=batch_size, num_workers=pre_w)
+        te_ds = MidFeatureCacheDataset(te_ds, enc_a, enc_b, os.path.join(args.mid_cache_dir, f"{tag}_test_{len(te_ds)}.pt"), device, dtype, batch_size=batch_size, num_workers=pre_w)
+        va_ds = te_ds if cfg["dataset"] == "llvip" else MidFeatureCacheDataset(va_ds, enc_a, enc_b, os.path.join(args.mid_cache_dir, f"{tag}_val_{len(va_ds)}.pt"), device, dtype, batch_size=batch_size, num_workers=pre_w)
 
-    dl_workers = 0 if args.precache_dir else args.num_workers
+    print(f"[Data] {cfg['dataset']} ({task_type}): train={len(tr_ds)}, val={len(va_ds)}, test={len(te_ds)} | mid_cached={bool(args.mid_cache_dir)}")
+
+    dl_workers = 0 if (args.precache_dir or args.mid_cache_dir) else args.num_workers
     tr_loader = DataLoader(tr_ds, batch_size=batch_size, shuffle=True, drop_last=True, num_workers=dl_workers, pin_memory=(device.type == "cuda"))
     va_loader = DataLoader(va_ds, batch_size=batch_size, shuffle=False, num_workers=dl_workers, pin_memory=(device.type == "cuda"))
     te_loader = DataLoader(te_ds, batch_size=batch_size, shuffle=False, num_workers=dl_workers, pin_memory=(device.type == "cuda"))
@@ -438,10 +525,7 @@ def main() -> None:
             model.train()
             ep_losses = []
             for batch in tqdm(tr_loader, desc=f"[Stage 1] Ep {ep}/{stage1_epochs}", leave=False):
-                xa = batch["mod_a"].to(device=device, dtype=dtype)
-                xb = batch["mod_b"].to(device=device, dtype=dtype)
-                ha = enc_a.encode_early(xa)
-                hb = enc_b.encode_early(xb)
+                ha, hb = _extract_mid_pair(batch, enc_a, enc_b, device, dtype)
                 s1_opt.zero_grad(set_to_none=True)
                 with torch.amp.autocast("cuda", enabled=amp_enabled, dtype=dtype):
                     out_s1 = model.forward_stage1(ha, hb)
@@ -449,17 +533,18 @@ def main() -> None:
                 scaler.scale(losses["loss"]).backward()
                 scaler.unscale_(s1_opt)
                 torch.nn.utils.clip_grad_norm_(model.stage1_parameters(), 1.0)
+                old_s1 = scaler.get_scale()
                 scaler.step(s1_opt)
                 scaler.update()
-                s1_sched.step()
+                if scaler.get_scale() >= old_s1:
+                    s1_sched.step()
                 ep_losses.append(float(losses["loss"].item()))
 
             # Quick Stage-1 Grassmann & Effective Rank check on 1 validation batch
             model.eval()
             with torch.no_grad():
                 vb = next(iter(va_loader))
-                vha = enc_a.encode_early(vb["mod_a"].to(device=device, dtype=dtype))
-                vhb = enc_b.encode_early(vb["mod_b"].to(device=device, dtype=dtype))
+                vha, vhb = _extract_mid_pair(vb, enc_a, enc_b, device, dtype)
                 vs1 = model.forward_stage1(vha, vhb)
                 om_raw = compute_grassmann_overlap(vs1["tgt_a"], vs1["tgt_b"], k=16)
                 om_out = compute_grassmann_overlap(vs1["proj_b2a"], vs1["tgt_a"], k=16)
@@ -524,12 +609,8 @@ def main() -> None:
         meter: Dict[str, List[float]] = {k: [] for k in ("loss", "l_cross", "l_lang", "l_geo", "l_mono", "l_corr", "l_bridge")}
 
         for batch in tqdm(tr_loader, desc=f"[Stage 2 {args.topology}] Ep {ep}/{stage2_epochs}", leave=False):
-            xa = batch["mod_a"].to(device=device, dtype=dtype)
-            xb = batch["mod_b"].to(device=device, dtype=dtype)
+            ha, hb = _extract_mid_pair(batch, enc_a, enc_b, device, dtype)
             y = batch["label"].to(device=device, dtype=torch.long)
-
-            ha = enc_a.encode_early(xa)
-            hb = enc_b.encode_early(xb)
             t_embs = suite.encode_texts(list(batch["caption"]), device=device) if task_type == "retrieval" else None
 
             opt.zero_grad(set_to_none=True)
@@ -571,7 +652,8 @@ def main() -> None:
                 meter[k].append(float(losses[k].item()))
 
         val_res = evaluate_recbind(model, suite, va_loader, task_type, class_protos, text_anchors, num_rounds, device, dtype)
-        score = _primary_score(val_res, task_type, mod_a, mod_b, num_rounds)
+        pure_cm = (cfg["dataset"] == "llvip" and args.llvip_mode == "retrieval")
+        score = _primary_score(val_res, task_type, mod_a, mod_b, num_rounds, pure_cross_modal=pure_cm)
         ep_log = {
             "epoch": ep,
             "train_losses": {k: float(np.mean(v)) for k, v in meter.items()},

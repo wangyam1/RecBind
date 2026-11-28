@@ -245,17 +245,23 @@ class RecBindCompositeLoss(nn.Module):
 
         # 2. Language-Anchored Alignment + 3. Tri-Modal Gramian Volume Loss
         if self.task_type == "retrieval":
-            assert text_embeds is not None
-            l_lang = (
-                symmetric_infonce(e_f, text_embeds, scale)
-                + 0.5 * symmetric_infonce(e_a, text_embeds, scale)
-                + 0.5 * symmetric_infonce(e_b, text_embeds, scale)
-            ) / 2.0
-            l_geo = (
-                tri_modal_gram_loss(e_a, e_b, text_embeds, volume_scale=self.gram_scale)
-                if self.w_tri_geo > 0
-                else l_cross.new_zeros(())
-            )
+            has_distinct_text = text_embeds is not None and float(text_embeds.float().std(dim=0).mean().item()) > 1e-4
+            if has_distinct_text:
+                assert text_embeds is not None
+                l_lang = (
+                    symmetric_infonce(e_f, text_embeds, scale)
+                    + 0.5 * symmetric_infonce(e_a, text_embeds, scale)
+                    + 0.5 * symmetric_infonce(e_b, text_embeds, scale)
+                ) / 2.0
+                l_geo = (
+                    tri_modal_gram_loss(e_a, e_b, text_embeds, volume_scale=self.gram_scale)
+                    if self.w_tri_geo > 0
+                    else l_cross.new_zeros(())
+                )
+            else:
+                # Pure paired cross-modal retrieval (e.g., LLVIP RGB<->Thermal without per-image captions)
+                l_lang = l_cross.new_zeros(())
+                l_geo = l_cross.new_zeros(())
         else:
             assert class_protos is not None and labels is not None
             protos = F.normalize(class_protos.float(), dim=-1)
@@ -321,11 +327,12 @@ class RecBindCompositeLoss(nn.Module):
             l_geo = l_geo + self.w_inter_round * (inter_g / denom)
 
         # Innovation 2: Monotonic Recursive Hard-Negative Margin Loss (r=2..R beats sg(r-1))
+        has_distinct_text = text_embeds is not None and float(text_embeds.float().std(dim=0).mean().item()) > 1e-4
         l_mono = l_cross.new_zeros(())
         if num_r >= 2 and self.w_mono > 0:
             mono_acc = l_cross.new_zeros(())
             for r_idx in range(1, num_r):
-                if self.task_type == "retrieval" and text_embeds is not None:
+                if self.task_type == "retrieval" and has_distinct_text and text_embeds is not None:
                     m_cur = self._hard_neg_margin_retrieval(embeds_f[r_idx], text_embeds)
                     m_prev = self._hard_neg_margin_retrieval(embeds_f[r_idx - 1].detach(), text_embeds)
                 elif class_protos is not None and labels is not None:
@@ -356,7 +363,7 @@ class RecBindCompositeLoss(nn.Module):
                 sb_emb: torch.Tensor = out_single_b["final_embed"]  # type: ignore[assignment]
                 scale = logit_scale.exp().clamp(max=100.0)
                 l_bridge = l_bridge + symmetric_infonce(sa_emb, sb_emb, scale)
-                if self.task_type == "retrieval" and text_embeds is not None:
+                if self.task_type == "retrieval" and has_distinct_text and text_embeds is not None:
                     l_bridge = l_bridge + 0.5 * (
                         symmetric_infonce(sa_emb, text_embeds, scale) + symmetric_infonce(sb_emb, text_embeds, scale)
                     )
@@ -383,7 +390,7 @@ class RecBindCompositeLoss(nn.Module):
                 scale = logit_scale.exp().clamp(max=100.0)
                 protos = F.normalize(class_protos.float(), dim=-1)
                 l_corr = l_corr + 0.5 * F.cross_entropy(scale * (F.normalize(cf.float(), dim=-1) @ protos.t()), labels)
-            elif self.task_type == "retrieval" and text_embeds is not None:
+            elif self.task_type == "retrieval" and has_distinct_text and text_embeds is not None:
                 l_corr = l_corr + 0.5 * symmetric_infonce(cf, text_embeds, logit_scale)
 
         # Anchor preservation (prevents catastrophic drift from LanguageBind's zero-shot semantic manifold)
