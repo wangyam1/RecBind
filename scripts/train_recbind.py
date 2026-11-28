@@ -249,8 +249,8 @@ def evaluate_recbind(
         n_total += ha.shape[0]
 
         out_j = model.forward_joint(ha, hb, text_anchors=text_anchors, num_rounds=num_rounds, halt_threshold=halt_threshold)
-        out_sa = model.forward_single("a", ha, num_rounds=num_rounds)
-        out_sb = model.forward_single("b", hb, num_rounds=num_rounds)
+        out_sa = model.forward_single("a", ha, num_rounds=num_rounds, r1_cache=out_j.get("r1_a"))  # type: ignore[arg-type]
+        out_sb = model.forward_single("b", hb, num_rounds=num_rounds, r1_cache=out_j.get("r1_b"))  # type: ignore[arg-type]
 
         for r in range(num_rounds):
             ja = out_j["embeds_a"][min(r, len(out_j["embeds_a"]) - 1)].float().cpu()
@@ -618,9 +618,11 @@ def main() -> None:
                 out_j = model.forward_joint(
                     ha, hb, text_anchors=text_anchors, num_rounds=num_rounds, return_thoughts=(args.topology != "late_fusion")
                 )
-                # Independent single-modal branch (trains ThoughtBridge + ensures leak-free emergent retrieval!)
-                out_sa = model.forward_single("a", ha, num_rounds=num_rounds) if (loss_fn.w_bridge > 0 and args.topology != "zero_shot") else None
-                out_sb = model.forward_single("b", hb, num_rounds=num_rounds) if (loss_fn.w_bridge > 0 and args.topology != "zero_shot") else None
+                # Independent single-modal branch (reuses frozen Round-1 cache -> zero redundant compute!)
+                r1_a = out_j.get("r1_a")
+                r1_b = out_j.get("r1_b")
+                out_sa = model.forward_single("a", ha, num_rounds=num_rounds, r1_cache=r1_a) if (loss_fn.w_bridge > 0 and args.topology != "zero_shot") else None  # type: ignore[arg-type]
+                out_sb = model.forward_single("b", hb, num_rounds=num_rounds, r1_cache=r1_b) if (loss_fn.w_bridge > 0 and args.topology != "zero_shot") else None  # type: ignore[arg-type]
 
                 # Training-only stochastic modality corruption denoising branch
                 out_corr = None

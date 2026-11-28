@@ -295,6 +295,7 @@ class RecBindModel(nn.Module):
         h_mid: torch.Tensor,
         num_rounds: int = 3,
         return_attn: bool = False,
+        r1_cache: Optional[Dict[str, torch.Tensor]] = None,
     ) -> Dict[str, object]:
         """Strictly independent single-modality forward pass (ZERO partner data!).
 
@@ -304,7 +305,11 @@ class RecBindModel(nn.Module):
         - Missing-modality evaluation
         """
         enc = self.encoder_a if side == "a" else self.encoder_b
-        out1 = enc.encode_late(h_mid, thought_tokens=None, return_attn=return_attn)
+        if r1_cache is not None and not return_attn:
+            out1 = r1_cache
+        else:
+            with torch.no_grad():
+                out1 = enc.encode_late(h_mid, thought_tokens=None, return_attn=return_attn, use_checkpoint=False)
 
         if self.topology == "zero_shot":
             return {
@@ -375,9 +380,10 @@ class RecBindModel(nn.Module):
         return_thoughts: bool = False,
     ) -> Dict[str, object]:
         """Joint multi-modal forward pass (`A + B -> T`) with bidirectional latent recursion & optional halting."""
-        # Round 1: EXACT frozen LanguageBind execution (zero drift!)
-        out_a1 = self.encoder_a.encode_late(h_mid_a, thought_tokens=None, return_attn=return_attn)
-        out_b1 = self.encoder_b.encode_late(h_mid_b, thought_tokens=None, return_attn=return_attn)
+        # Round 1: EXACT frozen LanguageBind execution (zero trainable inputs -> strictly no_grad for speed & VRAM!)
+        with torch.no_grad():
+            out_a1 = self.encoder_a.encode_late(h_mid_a, thought_tokens=None, return_attn=return_attn, use_checkpoint=False)
+            out_b1 = self.encoder_b.encode_late(h_mid_b, thought_tokens=None, return_attn=return_attn, use_checkpoint=False)
 
         if self.topology == "zero_shot":
             ef1 = F.normalize(0.5 * out_a1["embed"].float() + 0.5 * out_b1["embed"].float(), dim=-1).to(out_a1["embed"].dtype)
@@ -522,6 +528,8 @@ class RecBindModel(nn.Module):
             "final_fused": embeds_fused[-1],
             "arb_history": arb_history,
             "rounds_executed": rounds_executed,
+            "r1_a": out_a1,
+            "r1_b": out_b1,
         }
         if return_attn:
             res["attns_a"] = attns_a
