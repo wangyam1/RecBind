@@ -156,9 +156,9 @@ class RecBindModel(nn.Module):
         self.self_gate_a = nn.Parameter(torch.full((dim_a,), init_gate))
         self.self_gate_b = nn.Parameter(torch.full((dim_b,), init_gate))
 
-        # Cross-Modal Thought Bridges (enables strictly independent single-modal / missing-modality recursion!)
-        self.bridge_a2b = CrossModalThoughtBridge(dim_a, bottleneck_ratio=bottleneck_ratio) if use_thought_bridge else None
-        self.bridge_b2a = CrossModalThoughtBridge(dim_b, bottleneck_ratio=bottleneck_ratio) if use_thought_bridge else None
+        # Cross-Modal Thought Bridges (supports both homogeneous & heterogeneous dim_a != dim_b!)
+        self.bridge_a2b = CrossModalThoughtBridge(dim_a, dim_b, bottleneck_ratio=bottleneck_ratio) if use_thought_bridge else None
+        self.bridge_b2a = CrossModalThoughtBridge(dim_b, dim_a, bottleneck_ratio=bottleneck_ratio) if use_thought_bridge else None
 
         # Language-Anchored Uncertainty Arbitrator
         self.arbitrator = (

@@ -27,6 +27,7 @@ from torch.utils.data import DataLoader, Dataset
 from tqdm import tqdm
 import yaml
 
+from recbind.backbones.factory import load_backbone_suite
 from recbind.backbones.languagebind_pure import PureLanguageBindSuite
 from recbind.data.ave_dataset import AVEDataset, build_ave_prompts, prepare_ave_dataset
 from recbind.data.llvip_dataset import LLVIPDataset, build_llvip_prompts, prepare_llvip_dataset
@@ -346,14 +347,16 @@ def build_datasets(cfg: dict, cache_dir: str, llvip_mode: str, max_train: Option
     if ds_name == "ave":
         root = prepare_ave_dataset(ds_root)
         nf = int(cfg.get("num_frames", 8))
-        tr = AVEDataset(root, split="train", num_frames=nf, max_samples=max_train, deterministic_audio=True)
-        va = AVEDataset(root, split="val", num_frames=nf, max_samples=max_val, deterministic_audio=True)
-        te = AVEDataset(root, split="test", num_frames=nf, max_samples=max_test, deterministic_audio=True)
+        amode = str(cfg.get("audio_mode", "languagebind"))
+        tr = AVEDataset(root, split="train", num_frames=nf, max_samples=max_train, deterministic_audio=True, audio_mode=amode)
+        va = AVEDataset(root, split="val", num_frames=nf, max_samples=max_val, deterministic_audio=True, audio_mode=amode)
+        te = AVEDataset(root, split="test", num_frames=nf, max_samples=max_test, deterministic_audio=True, audio_mode=amode)
         prompts = build_ave_prompts()
     elif ds_name == "llvip":
         root = prepare_llvip_dataset(ds_root)
-        tr = LLVIPDataset(root, split="train", mode=llvip_mode, max_samples=max_train)
-        te = LLVIPDataset(root, split="test", mode=llvip_mode, max_samples=max_test)
+        tmode = str(cfg.get("thermal_mode", "rgb_clip"))
+        tr = LLVIPDataset(root, split="train", mode=llvip_mode, max_samples=max_train, thermal_mode=tmode)
+        te = LLVIPDataset(root, split="test", mode=llvip_mode, max_samples=max_test, thermal_mode=tmode)
         va = te
         prompts = build_llvip_prompts() if llvip_mode == "cls" else None
     elif ds_name == "msrvtt":
@@ -367,7 +370,8 @@ def build_datasets(cfg: dict, cache_dir: str, llvip_mode: str, max_train: Option
         raise ValueError(f"Unsupported dataset: {ds_name}")
 
     if precache_dir:
-        tag = f"{ds_name}_{llvip_mode}" if ds_name == "llvip" else ds_name
+        bb_pref = "" if str(cfg.get("backbone", "languagebind")).lower() == "languagebind" else f"{cfg['backbone']}_"
+        tag = f"{bb_pref}{ds_name}_{llvip_mode}" if ds_name == "llvip" else f"{bb_pref}{ds_name}"
         tr = PrecachedTensorDataset(tr, os.path.join(precache_dir, f"{tag}_train_{len(tr)}.pt"), batch_workers=workers)
         te = PrecachedTensorDataset(te, os.path.join(precache_dir, f"{tag}_test_{len(te)}.pt"), batch_workers=workers)
         va = te if ds_name == "llvip" else PrecachedTensorDataset(va, os.path.join(precache_dir, f"{tag}_val_{len(va)}.pt"), batch_workers=workers)
@@ -384,6 +388,7 @@ def main() -> None:
     parser.add_argument("--save_dir", type=str, required=True)
     parser.add_argument("--topology", type=str, default="bidir", choices=list(VALID_TOPOLOGIES))
     parser.add_argument("--llvip_mode", type=str, default="cls", choices=["cls", "retrieval"])
+    parser.add_argument("--thermal_mode", type=str, default=None, choices=["rgb_clip", "gray_raw", "gray_clip"])
     parser.add_argument("--num_rounds", type=int, default=None)
     parser.add_argument("--split_layer", type=int, default=None)
     parser.add_argument("--num_thoughts", type=int, default=None)
@@ -417,6 +422,8 @@ def main() -> None:
     os.makedirs(args.save_dir, exist_ok=True)
     with open(args.config, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
+    if args.thermal_mode is not None:
+        cfg["thermal_mode"] = args.thermal_mode
 
     tcfg = cfg["train"]
     task_type = "retrieval" if (cfg["dataset"] == "llvip" and args.llvip_mode == "retrieval") else cfg["task_type"]
@@ -437,13 +444,12 @@ def main() -> None:
     amp_enabled = device.type == "cuda" and dtype in (torch.bfloat16, torch.float16)
 
     mod_a, mod_b = cfg["modality_a"], cfg["modality_b"]
-    suite = PureLanguageBindSuite(
-        modalities=[mod_a, mod_b],
-        repo_overrides={mod_a: cfg["hf_repo_a"], mod_b: cfg["hf_repo_b"]},
-        split_layer=split_layer,
-        cache_dir=os.path.join(args.cache_dir, "hf_models"),
+    suite = load_backbone_suite(
+        cfg=cfg,
+        cache_dir=args.cache_dir,
         dtype=dtype,
         device=device,
+        split_layer_override=args.split_layer,
     )
     enc_a = suite.encoders[mod_a]
     enc_b = suite.encoders[mod_b]
@@ -456,7 +462,10 @@ def main() -> None:
         args.precache_dir, args.num_workers,
     )
     if args.mid_cache_dir:
-        tag = f"{cfg['dataset']}_{args.llvip_mode}_L{split_layer}" if cfg["dataset"] == "llvip" else f"{cfg['dataset']}_L{split_layer}"
+        bb_pref = "" if str(cfg.get("backbone", "languagebind")).lower() == "languagebind" else f"{cfg['backbone']}_"
+        tm_tag = f"_{cfg['thermal_mode']}" if (cfg["dataset"] == "llvip" and cfg.get("thermal_mode", "rgb_clip") != "rgb_clip") else ""
+        sl_tag = f"L{enc_a.split_layer}_{enc_b.split_layer}" if enc_a.split_layer != enc_b.split_layer else f"L{split_layer}"
+        tag = f"{bb_pref}{cfg['dataset']}_{args.llvip_mode}{tm_tag}_{sl_tag}" if cfg["dataset"] == "llvip" else f"{bb_pref}{cfg['dataset']}_{sl_tag}"
         pre_w = 0 if args.precache_dir else args.num_workers
         tr_ds = MidFeatureCacheDataset(tr_ds, enc_a, enc_b, os.path.join(args.mid_cache_dir, f"{tag}_train_{len(tr_ds)}.pt"), device, dtype, batch_size=batch_size, num_workers=pre_w)
         te_ds = MidFeatureCacheDataset(te_ds, enc_a, enc_b, os.path.join(args.mid_cache_dir, f"{tag}_test_{len(te_ds)}.pt"), device, dtype, batch_size=batch_size, num_workers=pre_w)
@@ -553,16 +562,18 @@ def main() -> None:
                 om_out = compute_grassmann_overlap(vs1["proj_b2a"], vs1["tgt_a"], k=16)
                 om_in = compute_grassmann_overlap(vs1["in_a"], vs1["tgt_a"], k=16)
                 er_in = compute_effective_rank(vs1["in_a"])["erank"]
+            om_raw_json = None if math.isnan(om_raw) else om_raw
             s1_rec = {
                 "epoch": ep,
                 "loss": float(np.mean(ep_losses)),
-                "omega16_raw_ab": om_raw,
+                "omega16_raw_ab": om_raw_json,
                 "omega16_outer_b2a": om_out,
                 "omega16_inner_aligned": om_in,
                 "erank_inner_aligned": er_in,
             }
             history["stage1"].append(s1_rec)
-            print(f"  [Stage 1 Ep {ep}] loss={s1_rec['loss']:.4f} | Omega16 raw={om_raw:.3f} -> outer={om_out:.3f} -> inner={om_in:.3f} (erank={er_in:.1f})")
+            raw_s = "N/A(hetero)" if om_raw_json is None else f"{om_raw_json:.3f}"
+            print(f"  [Stage 1 Ep {ep}] loss={s1_rec['loss']:.4f} | Omega16 raw={raw_s} -> outer={om_out:.3f} -> inner={om_in:.3f} (erank={er_in:.1f})")
 
     # ------------------------------------------------------------------
     # Stage 2: Recursive Tri-Modal Geometric & Monotonic Contrastive Training
@@ -690,6 +701,9 @@ def main() -> None:
                     "topology": args.topology,
                     "num_rounds": num_rounds,
                     "split_layer": split_layer,
+                    "split_layer_a": enc_a.split_layer,
+                    "split_layer_b": enc_b.split_layer,
+                    "thermal_mode": cfg.get("thermal_mode"),
                     "num_thoughts": num_thoughts,
                     "use_inner_link": not args.no_inner_link,
                     "use_arbitrator": not args.no_arbitrator,

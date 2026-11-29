@@ -34,7 +34,13 @@ def compute_effective_rank(x: torch.Tensor, q: int = 64) -> Dict[str, float]:
 
 
 def compute_grassmann_overlap(x_a: torch.Tensor, x_b: torch.Tensor, k: int = 16) -> float:
-    """Top-k Grassmann subspace overlap `Omega_k = (1/k) ||U_A^T U_B||_F^2 in [0, 1]`."""
+    """Top-k Grassmann subspace overlap `Omega_k = (1/k) ||U_A^T U_B||_F^2 in [0, 1]`.
+
+    If ambient dimensions differ (e.g., ImageBind Vision 1280-d vs Thermal/Audio 768-d),
+    returns `float('nan')` because subspaces do not live in the same ambient space.
+    """
+    if x_a.shape[-1] != x_b.shape[-1]:
+        return float("nan")
     _, ua = _pca_basis(x_a, q=max(k, 32))
     _, ub = _pca_basis(x_b, q=max(k, 32))
     k_eff = min(k, ua.shape[1], ub.shape[1])
@@ -51,11 +57,14 @@ def run_spectral_diagnostics(
     """Computes full spectral-rank and cross-modal subspace orthogonality profile."""
     rank_a = compute_effective_rank(feats_a, q=q)
     rank_b = compute_effective_rank(feats_b, q=q)
-    omega = compute_grassmann_overlap(feats_a, feats_b, k=k)
-    a_flat = feats_a.detach().cpu().float().reshape(-1, feats_a.shape[-1])
-    b_flat = feats_b.detach().cpu().float().reshape(-1, feats_b.shape[-1])
-    n = min(a_flat.shape[0], b_flat.shape[0])
-    raw_cos = float(torch.nn.functional.cosine_similarity(a_flat[:n], b_flat[:n], dim=-1).mean().item())
+    same_dim = feats_a.shape[-1] == feats_b.shape[-1]
+    omega = compute_grassmann_overlap(feats_a, feats_b, k=k) if same_dim else None
+    raw_cos = None
+    if same_dim:
+        a_flat = feats_a.detach().cpu().float().reshape(-1, feats_a.shape[-1])
+        b_flat = feats_b.detach().cpu().float().reshape(-1, feats_b.shape[-1])
+        n = min(a_flat.shape[0], b_flat.shape[0])
+        raw_cos = float(torch.nn.functional.cosine_similarity(a_flat[:n], b_flat[:n], dim=-1).mean().item())
     return {
         "rank_a": rank_a,
         "rank_b": rank_b,

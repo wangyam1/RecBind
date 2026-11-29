@@ -23,7 +23,7 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 import yaml
 
-from recbind.backbones.languagebind_pure import PureLanguageBindSuite
+from recbind.backbones.factory import load_backbone_suite
 from recbind.data.ave_dataset import AVEDataset, build_ave_prompts, prepare_ave_dataset
 from recbind.data.llvip_dataset import LLVIPDataset, build_llvip_prompts, prepare_llvip_dataset
 from recbind.data.msrvtt_dataset import MSRVTTDataset, prepare_msrvtt_dataset
@@ -32,13 +32,13 @@ from recbind.utils.spectral import run_spectral_diagnostics
 
 
 @torch.no_grad()
-def encode_class_prototypes(suite: PureLanguageBindSuite, prompt_groups: List[List[str]], device: torch.device) -> torch.Tensor:
+def encode_class_prototypes(suite, prompt_groups: List[List[str]], device: torch.device) -> torch.Tensor:
     protos = []
     for prompts in prompt_groups:
         embs = suite.encode_texts(prompts, device=device)
         proto = F.normalize(embs.mean(dim=0, keepdim=True), dim=-1)
         protos.append(proto)
-    return torch.cat(protos, dim=0)  # (C, 768)
+    return torch.cat(protos, dim=0)  # (C, proj_dim)
 
 
 def build_eval_dataset(cfg: dict, cache_dir: str, split: str, max_samples: int | None, llvip_mode: str = "cls",
@@ -49,6 +49,7 @@ def build_eval_dataset(cfg: dict, cache_dir: str, split: str, max_samples: int |
         return AVEDataset(
             root, split=split, num_frames=int(cfg.get("num_frames", 8)), max_samples=max_samples,
             video_corruption=corr_a, video_severity=sev_a, audio_corruption=corr_b, audio_severity=sev_b,
+            audio_mode=str(cfg.get("audio_mode", "languagebind")),
         ), build_ave_prompts()
     if ds_name == "llvip":
         root = prepare_llvip_dataset(cache_dir)
@@ -56,6 +57,7 @@ def build_eval_dataset(cfg: dict, cache_dir: str, split: str, max_samples: int |
         return LLVIPDataset(
             root, split=sp, mode=llvip_mode, max_samples=max_samples,
             rgb_corruption=corr_a, rgb_severity=sev_a, thermal_corruption=corr_b, thermal_severity=sev_b,
+            thermal_mode=str(cfg.get("thermal_mode", "rgb_clip")),
         ), build_llvip_prompts()
     if ds_name == "msrvtt":
         root = prepare_msrvtt_dataset(cache_dir, download_train=(split == "train"))
@@ -72,6 +74,7 @@ def main() -> None:
     parser.add_argument("--cache_dir", type=str, default="./recbind_cache")
     parser.add_argument("--split", type=str, default="test")
     parser.add_argument("--llvip_mode", type=str, default="cls", choices=["cls", "retrieval"])
+    parser.add_argument("--thermal_mode", type=str, default=None, choices=["rgb_clip", "gray_raw", "gray_clip"])
     parser.add_argument("--max_samples", type=int, default=402)
     parser.add_argument("--batch_size", type=int, default=16)
     parser.add_argument("--num_workers", type=int, default=4)
@@ -85,6 +88,8 @@ def main() -> None:
 
     with open(args.config, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
+    if args.thermal_mode is not None:
+        cfg["thermal_mode"] = args.thermal_mode
 
     device = torch.device("cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu"))
     dtype = {"fp32": torch.float32, "bf16": torch.bfloat16, "fp16": torch.float16}[args.precision]
@@ -92,11 +97,9 @@ def main() -> None:
         dtype = torch.float32
 
     mod_a, mod_b = cfg["modality_a"], cfg["modality_b"]
-    suite = PureLanguageBindSuite(
-        modalities=[mod_a, mod_b],
-        repo_overrides={mod_a: cfg["hf_repo_a"], mod_b: cfg["hf_repo_b"]},
-        split_layer=int(cfg.get("split_layer", 18)),
-        cache_dir=os.path.join(args.cache_dir, "hf_models"),
+    suite = load_backbone_suite(
+        cfg=cfg,
+        cache_dir=args.cache_dir,
         dtype=dtype,
         device=device,
     )

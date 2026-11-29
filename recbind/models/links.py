@@ -157,24 +157,31 @@ class CrossModalOuterLink(nn.Module):
 class CrossModalThoughtBridge(nn.Module):
     """Predicts missing/unobserved partner modality thoughts `S_other` from observed `S_self`.
 
+    Supports both homogeneous (`in_dim == out_dim`, LanguageBind) and heterogeneous
+    (`in_dim != out_dim`, e.g., ImageBind Vision 1280-d <-> Thermal/Audio 768-d) bridges!
     Trained via cosine + MSE distillation on paired `(A, B)` data; used strictly when partner
     modality is absent (missing-modality inference OR independent single-modal emergent retrieval).
     """
 
-    def __init__(self, hidden_dim: int = 1024, bottleneck_ratio: float = 0.5):
+    def __init__(self, in_dim: int = 1024, out_dim: Optional[int] = None, bottleneck_ratio: float = 0.5):
         super().__init__()
-        mid = max(64, int(hidden_dim * bottleneck_ratio))
+        out_dim = in_dim if out_dim is None else out_dim
+        self.in_dim = in_dim
+        self.out_dim = out_dim
+        mid = max(64, int(out_dim * bottleneck_ratio))
         self.net = nn.Sequential(
-            nn.LayerNorm(hidden_dim),
-            nn.Linear(hidden_dim, mid),
+            nn.LayerNorm(in_dim),
+            nn.Linear(in_dim, mid),
             nn.GELU(),
-            nn.Linear(mid, hidden_dim),
+            nn.Linear(mid, out_dim),
         )
-        self.out_ln = nn.LayerNorm(hidden_dim)
+        self.skip: Optional[nn.Linear] = nn.Linear(in_dim, out_dim) if in_dim != out_dim else None
+        self.out_ln = nn.LayerNorm(out_dim)
 
     def forward(self, s_self: torch.Tensor) -> torch.Tensor:
         s_self = s_self.to(dtype=self.out_ln.weight.dtype)
-        return self.out_ln(s_self + self.net(s_self))
+        res = self.skip(s_self) if self.skip is not None else s_self
+        return self.out_ln(res + self.net(s_self))
 
 
 class LanguageAnchoredArbitrator(nn.Module):

@@ -141,15 +141,18 @@ class LLVIPDataset(Dataset):
         rgb_severity: float = 0.0,
         thermal_corruption: Optional[str] = None,
         thermal_severity: float = 0.0,
+        thermal_mode: str = "rgb_clip",  # "rgb_clip" (LanguageBind) | "gray_raw" | "gray_clip" (ImageBind)
         seed: int = 42,
     ):
         assert split in ("train", "test")
         assert mode in ("cls", "retrieval")
+        assert thermal_mode in ("rgb_clip", "gray_raw", "gray_clip")
         self.mode = mode
         self.rgb_corruption = rgb_corruption
         self.rgb_severity = rgb_severity
         self.thermal_corruption = thermal_corruption
         self.thermal_severity = thermal_severity
+        self.thermal_mode = thermal_mode
 
         vis_root, ir_root, ann_root = _locate_llvip_dirs(llvip_root)
         vis_split = os.path.join(vis_root, split)
@@ -227,23 +230,29 @@ class LLVIPDataset(Dataset):
         box: Optional[Tuple[int, int, int, int]],
         corruption: Optional[str],
         severity: float,
+        as_thermal_mode: str = "rgb_clip",
     ) -> torch.Tensor:
         img = Image.open(path).convert("RGB")
         if box is not None:
             img = img.crop(box)
-        x = _resize_center_crop_pil(img, size=224)
+        x = _resize_center_crop_pil(img, size=224)  # (3, 224, 224) in [0, 1]
         if corruption and severity > 0:
             x = apply_visual_corruption(x, corruption=corruption, severity=severity)
+        if as_thermal_mode == "gray_raw":
+            return x.mean(dim=0, keepdim=True)  # (1, 224, 224) in [0, 1] for ImageBind ThermalPreprocessor
+        if as_thermal_mode == "gray_clip":
+            g = x.mean(dim=0, keepdim=True)
+            return (g - 0.48145466) / 0.26862954
         return _clip_normalize(x)
 
     def __getitem__(self, idx: int) -> Dict[str, object]:
         item = self.samples[idx]
         box = item["box"]  # type: ignore[assignment]
-        rgb = self._load_crop(str(item["rgb_path"]), box, self.rgb_corruption, self.rgb_severity)
-        ir = self._load_crop(str(item["ir_path"]), box, self.thermal_corruption, self.thermal_severity)
+        rgb = self._load_crop(str(item["rgb_path"]), box, self.rgb_corruption, self.rgb_severity, as_thermal_mode="rgb_clip")
+        ir = self._load_crop(str(item["ir_path"]), box, self.thermal_corruption, self.thermal_severity, as_thermal_mode=self.thermal_mode)
         return {
             "mod_a": rgb,  # (3, 224, 224) Visible Nighttime RGB
-            "mod_b": ir,   # (3, 224, 224) Thermal Infrared
+            "mod_b": ir,   # (3, 224, 224) or (1, 224, 224) Thermal Infrared
             "label": int(item["label"]),
             "caption": str(item["caption"]),
             "sample_id": str(item["sample_id"]),

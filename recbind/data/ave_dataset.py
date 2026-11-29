@@ -17,7 +17,7 @@ from typing import Dict, List, Optional, Tuple
 import torch
 from torch.utils.data import Dataset
 
-from ..backbones.preprocessing import load_audio_tensor, load_video_tensor
+from ..backbones.preprocessing import load_audio_tensor, load_imagebind_audio_tensor, load_video_tensor
 
 
 AVE_CLASSES: Tuple[str, ...] = (
@@ -123,8 +123,10 @@ class AVEDataset(Dataset):
         audio_corruption: Optional[str] = None,
         audio_severity: float = 0.0,
         deterministic_audio: bool = True,
+        audio_mode: str = "languagebind",  # "languagebind" (3,112,1036) | "imagebind" (3,1,128,204)
     ):
         assert split in ("train", "val", "test")
+        assert audio_mode in ("languagebind", "imagebind")
         split_file = {"train": "trainSet.txt", "val": "valSet.txt", "test": "testSet.txt"}[split]
         self.ave_root = ave_root
         self.video_dir = _resolve_ave_video_dir(ave_root)
@@ -134,6 +136,7 @@ class AVEDataset(Dataset):
         self.audio_corruption = audio_corruption
         self.audio_severity = audio_severity
         self.deterministic_audio = deterministic_audio
+        self.audio_mode = audio_mode
 
         self.samples: List[Dict[str, object]] = []
         with open(os.path.join(ave_root, split_file), "r", encoding="utf-8") as f:
@@ -178,12 +181,19 @@ class AVEDataset(Dataset):
             corruption=self.video_corruption,
             severity=self.video_severity,
         )
-        aud, has_audio = load_audio_tensor(
-            path,
-            corruption=self.audio_corruption,
-            severity=self.audio_severity,
-            deterministic=self.deterministic_audio,
-        )
+        if self.audio_mode == "imagebind":
+            aud, has_audio = load_imagebind_audio_tensor(
+                path,
+                corruption=self.audio_corruption,
+                severity=self.audio_severity,
+            )
+        else:
+            aud, has_audio = load_audio_tensor(
+                path,
+                corruption=self.audio_corruption,
+                severity=self.audio_severity,
+                deterministic=self.deterministic_audio,
+            )
         return {
             "mod_a": vid,          # (3, 8, 224, 224) Video
             "mod_b": aud,          # (3, 112, 1036) Audio mel-spectrogram

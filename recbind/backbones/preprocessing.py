@@ -354,3 +354,69 @@ def load_audio_tensor(
         wav = apply_audio_corruption(wav, corruption=corruption, severity=severity)
     mel = waveform_to_languagebind_mel(wav, deterministic=deterministic)
     return mel, has_audio
+
+
+def waveform_to_imagebind_mel(
+    waveform: torch.Tensor,
+    sample_rate: int = 16000,
+    num_mel_bins: int = 128,
+    target_length: int = 204,
+    clip_duration: float = 2.0,
+    clips_per_video: int = 3,
+    mean: float = -4.268,
+    std: float = 9.138,
+) -> torch.Tensor:
+    """Converts `(1, L)` 16kHz waveform -> exact Meta ImageBind `(3, 1, 128, 204)` mel tensor."""
+    import torchaudio
+
+    wav = waveform.float()
+    total_len = wav.shape[-1]
+    clip_samples = int(clip_duration * sample_rate)
+    if total_len < clip_samples:
+        wav = F.pad(wav, (0, clip_samples - total_len))
+        total_len = clip_samples
+
+    # ConstantClipsPerVideoSampler equivalent: `clips_per_video` evenly spaced 2-second clips
+    if clips_per_video == 1 or total_len <= clip_samples:
+        starts = [0] * clips_per_video
+    else:
+        starts = np.linspace(0, max(0, total_len - clip_samples), clips_per_video, dtype=int).tolist()
+
+    clips: list[torch.Tensor] = []
+    for st in starts:
+        seg = wav[:, st : st + clip_samples].clone()
+        if seg.abs().max() < 1e-7:
+            seg = seg + 1e-6 * torch.randn_like(seg)
+        seg = seg - seg.mean()
+        fb = torchaudio.compliance.kaldi.fbank(
+            seg,
+            htk_compat=True,
+            sample_frequency=sample_rate,
+            use_energy=False,
+            window_type="hanning",
+            num_mel_bins=num_mel_bins,
+            dither=0.0,
+            frame_length=25,
+            frame_shift=10,
+        ).transpose(0, 1)  # (128, n_frames)
+        n_f = fb.shape[1]
+        if n_f < target_length:
+            fb = F.pad(fb, (0, target_length - n_f), mode="constant", value=0.0)
+        elif n_f > target_length:
+            fb = fb[:, :target_length]
+        fb = (fb.unsqueeze(0) - mean) / std  # (1, 128, 204)
+        clips.append(fb)
+    return torch.stack(clips, dim=0)  # (3, 1, 128, 204)
+
+
+def load_imagebind_audio_tensor(
+    media_path: str,
+    corruption: Optional[str] = None,
+    severity: float = 0.0,
+) -> Tuple[torch.Tensor, bool]:
+    """Loads audio from `.wav` or `.mp4` into exact ImageBind `(3, 1, 128, 204)` tensor."""
+    wav, has_audio = _decode_waveform_16k(media_path)
+    if corruption and severity > 0:
+        wav = apply_audio_corruption(wav, corruption=corruption, severity=severity)
+    mel = waveform_to_imagebind_mel(wav)
+    return mel, has_audio

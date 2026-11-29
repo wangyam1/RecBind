@@ -13,7 +13,7 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 import yaml
 
-from recbind.backbones.languagebind_pure import PureLanguageBindSuite
+from recbind.backbones.factory import load_backbone_suite
 from recbind.data.ave_dataset import AVEDataset, build_ave_prompts, prepare_ave_dataset
 from recbind.data.llvip_dataset import LLVIPDataset, build_llvip_prompts, prepare_llvip_dataset
 from recbind.data.msrvtt_dataset import MSRVTTDataset, prepare_msrvtt_dataset
@@ -30,12 +30,14 @@ def build_test_ds(cfg: dict, cache_dir: str, llvip_mode: str, max_samples: Optio
         return AVEDataset(
             root, split="test", num_frames=int(cfg.get("num_frames", 8)), max_samples=max_samples,
             video_corruption=corr_a, video_severity=sev_a, audio_corruption=corr_b, audio_severity=sev_b,
+            audio_mode=str(cfg.get("audio_mode", "languagebind")),
         ), build_ave_prompts()
     if ds_name == "llvip":
         root = prepare_llvip_dataset(ds_root)
         return LLVIPDataset(
             root, split="test", mode=llvip_mode, max_samples=max_samples,
             rgb_corruption=corr_a, rgb_severity=sev_a, thermal_corruption=corr_b, thermal_severity=sev_b,
+            thermal_mode=str(cfg.get("thermal_mode", "rgb_clip")),
         ), (build_llvip_prompts() if llvip_mode == "cls" else None)
     if ds_name == "msrvtt":
         root = prepare_msrvtt_dataset(ds_root, download_train=False)
@@ -52,6 +54,7 @@ def main() -> None:
     parser.add_argument("--ckpt", type=str, default=None, help="Path to recbind_best.pt (omit for zero_shot)")
     parser.add_argument("--cache_dir", type=str, default="./recbind_cache")
     parser.add_argument("--llvip_mode", type=str, default="cls", choices=["cls", "retrieval"])
+    parser.add_argument("--thermal_mode", type=str, default=None, choices=["rgb_clip", "gray_raw", "gray_clip"])
     parser.add_argument("--max_samples", type=int, default=None)
     parser.add_argument("--batch_size", type=int, default=16)
     parser.add_argument("--num_workers", type=int, default=4)
@@ -63,6 +66,8 @@ def main() -> None:
 
     with open(args.config, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
+    if args.thermal_mode is not None:
+        cfg["thermal_mode"] = args.thermal_mode
 
     device = torch.device("cuda" if torch.cuda.is_available() else ("mps" if torch.backends.mps.is_available() else "cpu"))
     dtype = {"fp32": torch.float32, "bf16": torch.bfloat16, "fp16": torch.float16}[args.precision]
@@ -70,20 +75,23 @@ def main() -> None:
         dtype = torch.float32
 
     ckpt = torch.load(args.ckpt, map_location="cpu", weights_only=False) if args.ckpt else None
+    if ckpt is not None and ckpt.get("thermal_mode") and args.thermal_mode is None:
+        cfg["thermal_mode"] = ckpt["thermal_mode"]
     topology = ckpt["topology"] if ckpt else "zero_shot"
-    split_layer = ckpt["split_layer"] if ckpt else int(cfg.get("split_layer", 18))
+    split_layer = ckpt.get("split_layer_a", ckpt["split_layer"]) if ckpt else int(cfg.get("split_layer", 18))
+    split_layer_b = ckpt.get("split_layer_b") if ckpt else None
     num_rounds = ckpt["num_rounds"] if ckpt else 1
     num_thoughts = ckpt["num_thoughts"] if ckpt else int(cfg.get("num_thoughts", 4))
     task_type = "retrieval" if (cfg["dataset"] == "llvip" and args.llvip_mode == "retrieval") else cfg["task_type"]
 
     mod_a, mod_b = cfg["modality_a"], cfg["modality_b"]
-    suite = PureLanguageBindSuite(
-        modalities=[mod_a, mod_b],
-        repo_overrides={mod_a: cfg["hf_repo_a"], mod_b: cfg["hf_repo_b"]},
-        split_layer=split_layer,
-        cache_dir=os.path.join(args.cache_dir, "hf_models"),
+    suite = load_backbone_suite(
+        cfg=cfg,
+        cache_dir=args.cache_dir,
         dtype=dtype,
         device=device,
+        split_layer_override=(split_layer if ckpt else None),
+        split_layer_b_override=split_layer_b,
     )
 
     clean_ds, prompt_groups = build_test_ds(cfg, args.cache_dir, args.llvip_mode, args.max_samples, None, 0.0, None, 0.0)

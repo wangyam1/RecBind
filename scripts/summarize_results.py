@@ -27,9 +27,11 @@ def summarize_dir(results_dir: str) -> None:
         if "mid_layer_spectral" in d:
             ms = d["mid_layer_spectral"]
             mg = d.get("modality_gap", {})
+            om16 = ms.get("grassmann_omega_16")
+            om16_s = "N/A(hetero)" if om16 is None else f"{om16:.4f}"
             print(
                 f"  Mid-layer erank: A={ms['rank_a']['erank']:.2f}, B={ms['rank_b']['erank']:.2f} | "
-                f"Omega16={ms['grassmann_omega_16']:.4f} | ModGap={mg.get('modality_gap_l2', 0):.4f}, Cos={mg.get('paired_cosine', 0):.4f}"
+                f"Omega16={om16_s} | ModGap={mg.get('modality_gap_l2', 0):.4f}, Cos={mg.get('paired_cosine', 0):.4f}"
             )
             if "zero_shot_classification" in d:
                 for k, v in d["zero_shot_classification"].items():
