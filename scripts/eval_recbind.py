@@ -17,7 +17,7 @@ from recbind.backbones.factory import load_backbone_suite
 from recbind.data.ave_dataset import AVEDataset, build_ave_prompts, prepare_ave_dataset
 from recbind.data.llvip_dataset import LLVIPDataset, build_llvip_prompts, prepare_llvip_dataset
 from recbind.data.msrvtt_dataset import MSRVTTDataset, prepare_msrvtt_dataset
-from recbind.models.recbind import RecBindModel
+from recbind.models.recbind import NON_RECURSIVE_TOPOLOGIES, RecBindModel
 from scripts.train_recbind import encode_class_prototypes, evaluate_recbind
 
 
@@ -98,42 +98,50 @@ def main() -> None:
     clean_loader = DataLoader(clean_ds, batch_size=args.batch_size, shuffle=False, num_workers=args.num_workers)
 
     class_protos = encode_class_prototypes(suite, prompt_groups, device=device) if (prompt_groups and task_type == "classification") else None
-    if class_protos is not None:
-        text_anchors = class_protos
+    # Strictly leak-free anchor policy:
+    # - Classification (LLVIP cls, AVE): fixed class-name text prototypes (`class_protos`).
+    # - Open retrieval (MSR-VTT, LLVIP retrieval): `text_anchors=None` so the arbitrator strictly uses
+    #   its saved training-derived `default_anchors` buffer (NEVER reads captions from test `clean_ds`!).
+    text_anchors = class_protos if task_type == "classification" else None
+
+    if ckpt is not None and ckpt.get("num_semantic_anchors") is not None:
+        num_sem_anchors = int(ckpt["num_semantic_anchors"])
+    elif ckpt is not None and "arbitrator.default_anchors" in ckpt["trainable_state_dict"]:
+        num_sem_anchors = int(ckpt["trainable_state_dict"]["arbitrator.default_anchors"].shape[0])
+    elif class_protos is not None:
+        num_sem_anchors = int(class_protos.shape[0])
     else:
-        import numpy as np
-        idxs = np.linspace(0, len(clean_ds) - 1, min(64, len(clean_ds)), dtype=int)
-        if hasattr(clean_ds, "samples"):
-            sample_caps = [str(clean_ds.samples[int(i)].get("caption", "a scene")) for i in idxs]
-        else:
-            sample_caps = [str(clean_ds[int(i)]["caption"]) for i in idxs]
-        text_anchors = suite.encode_texts(sample_caps, device=device)
+        num_sem_anchors = 64
 
     model = RecBindModel(
         encoder_a=suite.encoders[mod_a],
         encoder_b=suite.encoders[mod_b],
         topology=topology,
         num_thoughts=num_thoughts,
+        bottleneck_ratio=float(ckpt.get("bottleneck_ratio", cfg.get("bottleneck_ratio", 0.5))) if ckpt else float(cfg.get("bottleneck_ratio", 0.5)),
         max_rounds=max(num_rounds, 4),
         use_inner_link=ckpt.get("use_inner_link", True) if ckpt else True,
         use_arbitrator=ckpt.get("use_arbitrator", True) if ckpt else True,
         use_thought_bridge=ckpt.get("use_thought_bridge", True) if ckpt else True,
-        num_semantic_anchors=text_anchors.shape[0],
+        num_semantic_anchors=num_sem_anchors,
+        late_fusion_hidden_dim=ckpt.get("late_fusion_hidden_dim") if ckpt else None,
+        lora_rank=ckpt.get("lora_rank") if ckpt else None,
     ).to(device)
     if ckpt is not None:
         model.load_state_dict(ckpt["trainable_state_dict"], strict=False)
-    if model.arbitrator is not None and not model.arbitrator.anchors_initialized:
-        model.arbitrator.set_semantic_anchors(text_anchors)
+    if model.arbitrator is not None and class_protos is not None and not bool(model.arbitrator.anchors_initialized.item()):
+        model.arbitrator.set_semantic_anchors(class_protos)
 
     print(f"[Eval] Running clean evaluation ({topology}, R={num_rounds})...", flush=True)
     out: Dict[str, object] = {
         "dataset": cfg["dataset"],
         "topology": topology,
         "num_rounds": num_rounds,
+        "params": model.parameter_summary(),
         "clean": evaluate_recbind(model, suite, clean_loader, task_type, class_protos, text_anchors, num_rounds, device, dtype),
     }
 
-    if args.halt_sweep and topology not in ("zero_shot", "late_fusion"):
+    if args.halt_sweep and topology not in NON_RECURSIVE_TOPOLOGIES:
         # Cache mid features in memory once across all 7 halt thresholds (7x faster!)
         print("[Eval] Caching mid-layer features for adaptive halting Pareto sweep...", flush=True)
         cached_batches = []

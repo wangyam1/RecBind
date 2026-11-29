@@ -13,7 +13,14 @@ from .losses import (
     compute_gram_volume_matrix,
     symmetric_infonce,
 )
-from .recbind import LateFusionBaseline, RecBindModel
+from .recbind import (
+    LateFusionArbBaseline,
+    LateFusionBaseline,
+    LateViTLoRAAdapter,
+    NON_RECURSIVE_TOPOLOGIES,
+    RecBindModel,
+    VALID_TOPOLOGIES,
+)
 
 __all__ = [
     "LatentThoughtPooler",
@@ -23,6 +30,10 @@ __all__ = [
     "LanguageAnchoredArbitrator",
     "RecBindModel",
     "LateFusionBaseline",
+    "LateFusionArbBaseline",
+    "LateViTLoRAAdapter",
+    "VALID_TOPOLOGIES",
+    "NON_RECURSIVE_TOPOLOGIES",
     "Stage1ManifoldAlignmentLoss",
     "RecBindCompositeLoss",
     "compute_gram_volume_matrix",

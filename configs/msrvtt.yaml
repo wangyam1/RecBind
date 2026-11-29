@@ -14,13 +14,13 @@ train:
   stage2_epochs: 6
   batch_size: 32
   lr_stage1: 5.0e-4
-  lr_stage2: 3.0e-4
+  lr_stage2: 1.5e-4
   weight_decay: 0.01
   corrupt_prob: 0.40
-  w_cross: 1.0
+  w_cross: 0.5
   w_lang: 1.0
   w_tri_geo: 0.5
-  w_mono: 0.3
+  w_mono: 0.4
   w_corr: 0.35
   w_bridge: 0.35
-  w_anchor: 0.05
+  w_anchor: 0.35

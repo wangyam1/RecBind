@@ -128,6 +128,40 @@ def _sample_bg_box(
     return None
 
 
+def partition_llvip_image_names(
+    img_names: List[str],
+    split: str,
+    val_ratio: float = 0.15,
+    seed: int = 42,
+) -> List[str]:
+    """Deterministically partitions sorted LLVIP train-folder filenames by image stem into train (85%) / val (15%).
+
+    Grouping strictly by image stem BEFORE crop generation guarantees that foreground/background
+    crops from the same scene NEVER span train and validation splits.
+    """
+    if split == "test":
+        return list(img_names)
+    stem_to_names: Dict[str, List[str]] = {}
+    for fn in sorted(img_names):
+        stem = os.path.splitext(fn)[0]
+        stem_to_names.setdefault(stem, []).append(fn)
+    stems = sorted(stem_to_names.keys())
+    n_stems = len(stems)
+    if n_stems <= 1:
+        return list(img_names) if split == "train" else []
+    rng = np.random.RandomState(seed)
+    perm = rng.permutation(n_stems)
+    n_val = max(1, int(round(n_stems * val_ratio)))
+    if n_val >= n_stems:
+        n_val = n_stems - 1
+    val_idx = {int(i) for i in perm[:n_val]}
+    selected_stems = [stems[i] for i in range(n_stems) if (i in val_idx) == (split == "val")]
+    out: List[str] = []
+    for st in selected_stems:
+        out.extend(stem_to_names[st])
+    return out
+
+
 class LLVIPDataset(Dataset):
     """LLVIP paired Nighttime Visible RGB (`mod_a`) + Thermal Infrared (`mod_b`) dataset."""
 
@@ -143,10 +177,12 @@ class LLVIPDataset(Dataset):
         thermal_severity: float = 0.0,
         thermal_mode: str = "rgb_clip",  # "rgb_clip" (LanguageBind) | "gray_raw" | "gray_clip" (ImageBind)
         seed: int = 42,
+        val_ratio: float = 0.15,
     ):
-        assert split in ("train", "test")
+        assert split in ("train", "val", "test")
         assert mode in ("cls", "retrieval")
         assert thermal_mode in ("rgb_clip", "gray_raw", "gray_clip")
+        self.split = split
         self.mode = mode
         self.rgb_corruption = rgb_corruption
         self.rgb_severity = rgb_severity
@@ -155,13 +191,15 @@ class LLVIPDataset(Dataset):
         self.thermal_mode = thermal_mode
 
         vis_root, ir_root, ann_root = _locate_llvip_dirs(llvip_root)
-        vis_split = os.path.join(vis_root, split)
-        ir_split = os.path.join(ir_root, split)
+        disk_split = "test" if split == "test" else "train"
+        vis_split = os.path.join(vis_root, disk_split)
+        ir_split = os.path.join(ir_root, disk_split)
 
-        img_names = sorted(
+        all_img_names = sorted(
             fn for fn in os.listdir(vis_split)
             if fn.lower().endswith((".jpg", ".jpeg", ".png")) and os.path.isfile(os.path.join(ir_split, fn))
         )
+        img_names = partition_llvip_image_names(all_img_names, split=split, val_ratio=val_ratio, seed=seed)
 
         self.samples: List[Dict[str, object]] = []
         if mode == "retrieval":
@@ -179,7 +217,8 @@ class LLVIPDataset(Dataset):
                 )
         else:
             assert ann_root is not None, "LLVIP Annotations/ directory required for mode='cls'"
-            rng = np.random.RandomState(seed + (0 if split == "train" else 1000))
+            rng_offset = 0 if split == "train" else (500 if split == "val" else 1000)
+            rng = np.random.RandomState(seed + rng_offset)
             for fn in img_names:
                 stem = os.path.splitext(fn)[0]
                 xml_path = os.path.join(ann_root, f"{stem}.xml")

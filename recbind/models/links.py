@@ -214,7 +214,10 @@ class LanguageAnchoredArbitrator(nn.Module):
             "default_anchors",
             F.normalize(torch.randn(num_semantic_anchors, proj_dim), dim=-1),
         )
-        self.anchors_initialized = False
+        self.register_buffer(
+            "anchors_initialized",
+            torch.tensor(False, dtype=torch.bool),
+        )
 
         # Compress pairwise signals cleanly via shared projection to stay ultra-lightweight!
         self.emb_compress = nn.Sequential(
@@ -261,12 +264,12 @@ class LanguageAnchoredArbitrator(nn.Module):
             idx = torch.linspace(0, anchors.shape[0] - 1, self.default_anchors.shape[0]).long()
             anchors = anchors[idx]
         elif anchors.shape[0] < self.default_anchors.shape[0]:
-            # Repeat or keep exact size by resizing buffer
+            # Resize buffer to exact anchor count
             self.default_anchors = anchors.to(self.default_anchors.device)
-            self.anchors_initialized = True
+            self.anchors_initialized.fill_(True)
             return
         self.default_anchors.copy_(anchors.to(self.default_anchors.device))
-        self.anchors_initialized = True
+        self.anchors_initialized.fill_(True)
 
     def _semantic_uncertainty(
         self,

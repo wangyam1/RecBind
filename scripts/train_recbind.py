@@ -33,7 +33,7 @@ from recbind.data.ave_dataset import AVEDataset, build_ave_prompts, prepare_ave_
 from recbind.data.llvip_dataset import LLVIPDataset, build_llvip_prompts, prepare_llvip_dataset
 from recbind.data.msrvtt_dataset import MSRVTTDataset, prepare_msrvtt_dataset
 from recbind.models.losses import RecBindCompositeLoss, Stage1ManifoldAlignmentLoss
-from recbind.models.recbind import RecBindModel, VALID_TOPOLOGIES
+from recbind.models.recbind import NON_RECURSIVE_TOPOLOGIES, RecBindModel, VALID_TOPOLOGIES
 from recbind.utils.metrics import compute_classification_metrics, compute_modality_gap, compute_retrieval_metrics
 from recbind.utils.spectral import compute_effective_rank, compute_grassmann_overlap
 
@@ -188,12 +188,15 @@ def corrupt_mid_features(
     drop_prob: float = 0.5,
     noise_std: float = 0.65,
     token_mask_ratio: float = 0.55,
-) -> Tuple[torch.Tensor, torch.Tensor]:
+    return_mask: bool = False,
+):
     """Stochastic training-only modality corruption on mid-layer hidden states.
 
-    For each sample in batch, corrupts EXACTLY ONE modality (50% A, 50% B) via combined
-    heavy token masking + channel dropout + Gaussian noise so the clean partner modality
-    must rescue it through bidirectional late-ViT re-entry!
+    For each sample in batch, corrupts EXACTLY ONE modality (50% A, 50% B):
+    - 30% blank/constant-input simulation (spatially collapsed mean tokens + 0.02 * randn),
+      faithfully mirroring raw blank/missing image or silent audio tokens after `encode_early`!
+    - 30% full zero drop.
+    - 40% heavy patch token masking + Gaussian noise.
     """
     bsz = h_mid_a.shape[0]
     ha_c = h_mid_a.clone()
@@ -204,14 +207,20 @@ def corrupt_mid_features(
         if not side_mask.any():
             continue
         sub = tensor[side_mask]  # (Bs, T, N, D)
-        # 1) Token masking on patch tokens (keep CLS partially perturbed)
+        n_sub = sub.shape[0]
+        u = torch.rand(n_sub, 1, 1, 1, device=sub.device)
+        blank_mask = u < 0.30
+        zero_mask = (u >= 0.30) & (u < 0.60)
+
         keep_tok = (torch.rand(sub.shape[0], sub.shape[1], sub.shape[2], 1, device=sub.device) > token_mask_ratio).to(sub.dtype)
-        # 2) 25% of corrupted samples suffer total modality drop (missing-modality simulation!)
-        total_drop = (torch.rand(sub.shape[0], 1, 1, 1, device=sub.device) < 0.25)
-        keep_tok = torch.where(total_drop, torch.zeros_like(keep_tok), keep_tok)
         std_scale = sub.float().std(dim=-1, keepdim=True).clamp(min=0.1).to(sub.dtype)
-        noise = torch.randn_like(sub) * (noise_std * std_scale)
-        tensor[side_mask] = sub * keep_tok + noise * (~total_drop).to(sub.dtype)
+        noisy = sub * keep_tok + torch.randn_like(sub) * (noise_std * std_scale)
+        blank = sub.mean(dim=(1, 2), keepdim=True).expand_as(sub) + (0.02 * torch.randn_like(sub))
+        zeros = torch.zeros_like(sub)
+        tensor[side_mask] = torch.where(blank_mask, blank, torch.where(zero_mask, zeros, noisy))
+
+    if return_mask:
+        return ha_c, hb_c, choose_a
     return ha_c, hb_c
 
 
@@ -338,7 +347,7 @@ def _primary_score(eval_res: Dict[str, object], task_type: str, mod_a: str, mod_
         return 0.65 * cls_f + 0.35 * em_avg
     tr = rm["text_retrieval"]
     ret_f = 0.5 * (tr[f"{mod_a}+{mod_b}_fused_to_text"]["R@1"] + tr[f"text_to_{mod_a}+{mod_b}_fused"]["R@1"])
-    return 0.65 * ret_f + 0.35 * em_avg
+    return 0.85 * ret_f + 0.15 * em_avg
 
 
 def build_datasets(cfg: dict, cache_dir: str, llvip_mode: str, max_train: Optional[int], max_val: Optional[int], max_test: Optional[int], precache_dir: Optional[str], workers: int):
@@ -356,8 +365,8 @@ def build_datasets(cfg: dict, cache_dir: str, llvip_mode: str, max_train: Option
         root = prepare_llvip_dataset(ds_root)
         tmode = str(cfg.get("thermal_mode", "rgb_clip"))
         tr = LLVIPDataset(root, split="train", mode=llvip_mode, max_samples=max_train, thermal_mode=tmode)
+        va = LLVIPDataset(root, split="val", mode=llvip_mode, max_samples=max_val, thermal_mode=tmode)
         te = LLVIPDataset(root, split="test", mode=llvip_mode, max_samples=max_test, thermal_mode=tmode)
-        va = te
         prompts = build_llvip_prompts() if llvip_mode == "cls" else None
     elif ds_name == "msrvtt":
         root = prepare_msrvtt_dataset(ds_root, download_train=True)
@@ -372,9 +381,11 @@ def build_datasets(cfg: dict, cache_dir: str, llvip_mode: str, max_train: Option
     if precache_dir:
         bb_pref = "" if str(cfg.get("backbone", "languagebind")).lower() == "languagebind" else f"{cfg['backbone']}_"
         tag = f"{bb_pref}{ds_name}_{llvip_mode}" if ds_name == "llvip" else f"{bb_pref}{ds_name}"
-        tr = PrecachedTensorDataset(tr, os.path.join(precache_dir, f"{tag}_train_{len(tr)}.pt"), batch_workers=workers)
+        tr_tag = "train85" if ds_name == "llvip" else "train"
+        va_tag = "val15" if ds_name == "llvip" else "val"
+        tr = PrecachedTensorDataset(tr, os.path.join(precache_dir, f"{tag}_{tr_tag}_{len(tr)}.pt"), batch_workers=workers)
+        va = PrecachedTensorDataset(va, os.path.join(precache_dir, f"{tag}_{va_tag}_{len(va)}.pt"), batch_workers=workers)
         te = PrecachedTensorDataset(te, os.path.join(precache_dir, f"{tag}_test_{len(te)}.pt"), batch_workers=workers)
-        va = te if ds_name == "llvip" else PrecachedTensorDataset(va, os.path.join(precache_dir, f"{tag}_val_{len(va)}.pt"), batch_workers=workers)
 
     return tr, va, te, prompts
 
@@ -466,10 +477,12 @@ def main() -> None:
         tm_tag = f"_{cfg['thermal_mode']}" if (cfg["dataset"] == "llvip" and cfg.get("thermal_mode", "rgb_clip") != "rgb_clip") else ""
         sl_tag = f"L{enc_a.split_layer}_{enc_b.split_layer}" if enc_a.split_layer != enc_b.split_layer else f"L{split_layer}"
         tag = f"{bb_pref}{cfg['dataset']}_{args.llvip_mode}{tm_tag}_{sl_tag}" if cfg["dataset"] == "llvip" else f"{bb_pref}{cfg['dataset']}_{sl_tag}"
+        tr_tag = "train85" if cfg["dataset"] == "llvip" else "train"
+        va_tag = "val15" if cfg["dataset"] == "llvip" else "val"
         pre_w = 0 if args.precache_dir else args.num_workers
-        tr_ds = MidFeatureCacheDataset(tr_ds, enc_a, enc_b, os.path.join(args.mid_cache_dir, f"{tag}_train_{len(tr_ds)}.pt"), device, dtype, batch_size=batch_size, num_workers=pre_w)
+        tr_ds = MidFeatureCacheDataset(tr_ds, enc_a, enc_b, os.path.join(args.mid_cache_dir, f"{tag}_{tr_tag}_{len(tr_ds)}.pt"), device, dtype, batch_size=batch_size, num_workers=pre_w)
+        va_ds = MidFeatureCacheDataset(va_ds, enc_a, enc_b, os.path.join(args.mid_cache_dir, f"{tag}_{va_tag}_{len(va_ds)}.pt"), device, dtype, batch_size=batch_size, num_workers=pre_w)
         te_ds = MidFeatureCacheDataset(te_ds, enc_a, enc_b, os.path.join(args.mid_cache_dir, f"{tag}_test_{len(te_ds)}.pt"), device, dtype, batch_size=batch_size, num_workers=pre_w)
-        va_ds = te_ds if cfg["dataset"] == "llvip" else MidFeatureCacheDataset(va_ds, enc_a, enc_b, os.path.join(args.mid_cache_dir, f"{tag}_val_{len(va_ds)}.pt"), device, dtype, batch_size=batch_size, num_workers=pre_w)
 
     print(f"[Data] {cfg['dataset']} ({task_type}): train={len(tr_ds)}, val={len(va_ds)}, test={len(te_ds)} | mid_cached={bool(args.mid_cache_dir)}")
 
@@ -479,14 +492,18 @@ def main() -> None:
     te_loader = DataLoader(te_ds, batch_size=batch_size, shuffle=False, num_workers=dl_workers, pin_memory=(device.type == "cuda"))
 
     class_protos: Optional[torch.Tensor] = None
-    text_anchors: Optional[torch.Tensor] = None
+    init_anchors: torch.Tensor
+    runtime_text_anchors: Optional[torch.Tensor] = None
     if prompt_groups is not None and task_type == "classification":
         class_protos = encode_class_prototypes(suite, prompt_groups, device=device)
-        text_anchors = class_protos
+        init_anchors = class_protos
+        runtime_text_anchors = class_protos
     else:
-        # Build frozen semantic probe anchor bank from up to 64 uniformly spaced training captions
-        sample_caps = [tr_ds[i]["caption"] for i in np.linspace(0, len(tr_ds) - 1, min(64, len(tr_ds)), dtype=int)]
-        text_anchors = suite.encode_texts(sample_caps, device=device)
+        # Build frozen semantic probe anchor bank strictly from TRAINING captions only,
+        # save inside `model.arbitrator.default_anchors`, and pass `text_anchors=None` everywhere!
+        sample_caps = [str(tr_ds[int(i)]["caption"]) for i in np.linspace(0, len(tr_ds) - 1, min(64, len(tr_ds)), dtype=int)]
+        init_anchors = suite.encode_texts(sample_caps, device=device)
+        runtime_text_anchors = None
 
     model = RecBindModel(
         encoder_a=enc_a,
@@ -498,11 +515,11 @@ def main() -> None:
         use_inner_link=not args.no_inner_link,
         use_arbitrator=not args.no_arbitrator,
         use_thought_bridge=not args.no_thought_bridge,
-        num_semantic_anchors=text_anchors.shape[0],
+        num_semantic_anchors=init_anchors.shape[0],
     ).to(device)
 
     if model.arbitrator is not None:
-        model.arbitrator.set_semantic_anchors(text_anchors)
+        model.arbitrator.set_semantic_anchors(init_anchors)
 
     ps = model.parameter_summary()
     print(f"[Model] topology={args.topology}, split={split_layer}, R={num_rounds}, K={num_thoughts} | "
@@ -517,7 +534,7 @@ def main() -> None:
     }
 
     if args.topology == "zero_shot":
-        test_res = evaluate_recbind(model, suite, te_loader, task_type, class_protos, text_anchors, 1, device, dtype)
+        test_res = evaluate_recbind(model, suite, te_loader, task_type, class_protos, runtime_text_anchors, 1, device, dtype)
         history["best_test"] = test_res
         with open(os.path.join(args.save_dir, "train_history.json"), "w", encoding="utf-8") as f:
             json.dump(history, f, indent=2)
@@ -527,7 +544,7 @@ def main() -> None:
     # ------------------------------------------------------------------
     # Stage 1: Self-Supervised Inner-Outer Manifold Alignment Warm-Start
     # ------------------------------------------------------------------
-    if stage1_epochs > 0 and args.topology not in ("zero_shot", "late_fusion"):
+    if stage1_epochs > 0 and args.topology not in NON_RECURSIVE_TOPOLOGIES:
         s1_loss_fn = Stage1ManifoldAlignmentLoss()
         s1_opt = torch.optim.AdamW(model.stage1_parameters(), lr=lr_s1, weight_decay=0.01)
         s1_sched = torch.optim.lr_scheduler.CosineAnnealingLR(s1_opt, T_max=max(stage1_epochs * len(tr_loader), 1))
@@ -559,21 +576,38 @@ def main() -> None:
                 vha, vhb = _extract_mid_pair(vb, enc_a, enc_b, device, dtype)
                 vs1 = model.forward_stage1(vha, vhb)
                 om_raw = compute_grassmann_overlap(vs1["tgt_a"], vs1["tgt_b"], k=16)
-                om_out = compute_grassmann_overlap(vs1["proj_b2a"], vs1["tgt_a"], k=16)
-                om_in = compute_grassmann_overlap(vs1["in_a"], vs1["tgt_a"], k=16)
-                er_in = compute_effective_rank(vs1["in_a"])["erank"]
+                if vs1["proj_b2a"] is not None:
+                    om_out = compute_grassmann_overlap(vs1["proj_b2a"], vs1["tgt_a"], k=16)
+                elif vs1["proj_a2b"] is not None:
+                    om_out = compute_grassmann_overlap(vs1["proj_a2b"], vs1["tgt_b"], k=16)
+                else:
+                    om_out = float("nan")
+                if vs1["in_a"] is not None:
+                    om_in = compute_grassmann_overlap(vs1["in_a"], vs1["tgt_a"], k=16)
+                    er_in = compute_effective_rank(vs1["in_a"])["erank"]
+                elif vs1["in_b"] is not None:
+                    om_in = compute_grassmann_overlap(vs1["in_b"], vs1["tgt_b"], k=16)
+                    er_in = compute_effective_rank(vs1["in_b"])["erank"]
+                else:
+                    om_in, er_in = float("nan"), float("nan")
             om_raw_json = None if math.isnan(om_raw) else om_raw
+            om_out_json = None if math.isnan(om_out) else om_out
+            om_in_json = None if math.isnan(om_in) else om_in
+            er_in_json = None if math.isnan(er_in) else er_in
             s1_rec = {
                 "epoch": ep,
                 "loss": float(np.mean(ep_losses)),
                 "omega16_raw_ab": om_raw_json,
-                "omega16_outer_b2a": om_out,
-                "omega16_inner_aligned": om_in,
-                "erank_inner_aligned": er_in,
+                "omega16_outer_b2a": om_out_json,
+                "omega16_inner_aligned": om_in_json,
+                "erank_inner_aligned": er_in_json,
             }
             history["stage1"].append(s1_rec)
             raw_s = "N/A(hetero)" if om_raw_json is None else f"{om_raw_json:.3f}"
-            print(f"  [Stage 1 Ep {ep}] loss={s1_rec['loss']:.4f} | Omega16 raw={raw_s} -> outer={om_out:.3f} -> inner={om_in:.3f} (erank={er_in:.1f})")
+            out_s = "N/A" if om_out_json is None else f"{om_out_json:.3f}"
+            in_s = "N/A" if om_in_json is None else f"{om_in_json:.3f}"
+            er_s = "N/A" if er_in_json is None else f"{er_in_json:.1f}"
+            print(f"  [Stage 1 Ep {ep}] loss={s1_rec['loss']:.4f} | Omega16 raw={raw_s} -> outer={out_s} -> inner={in_s} (erank={er_s})")
 
     # ------------------------------------------------------------------
     # Stage 2: Recursive Tri-Modal Geometric & Monotonic Contrastive Training
@@ -630,9 +664,13 @@ def main() -> None:
             opt.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", enabled=amp_enabled, dtype=dtype):
                 out_j = model.forward_joint(
-                    ha, hb, text_anchors=text_anchors, num_rounds=num_rounds, return_thoughts=(args.topology != "late_fusion")
+                    ha,
+                    hb,
+                    text_anchors=runtime_text_anchors,
+                    num_rounds=num_rounds,
+                    return_thoughts=(args.topology not in NON_RECURSIVE_TOPOLOGIES),
                 )
-                # Independent single-modal branch (reuses frozen Round-1 cache -> zero redundant compute!)
+                # Independent single-modal branch (reuses Round-1 cache -> zero redundant compute!)
                 r1_a = out_j.get("r1_a")
                 r1_b = out_j.get("r1_b")
                 out_sa = model.forward_single("a", ha, num_rounds=num_rounds, r1_cache=r1_a) if (loss_fn.w_bridge > 0 and args.topology != "zero_shot") else None  # type: ignore[arg-type]
@@ -640,9 +678,10 @@ def main() -> None:
 
                 # Training-only stochastic modality corruption denoising branch
                 out_corr = None
+                corr_mask_a = None
                 if loss_fn.w_corr > 0 and corrupt_prob > 0 and random.random() < corrupt_prob:
-                    ha_c, hb_c = corrupt_mid_features(ha, hb)
-                    out_corr = model.forward_joint(ha_c, hb_c, text_anchors=text_anchors, num_rounds=num_rounds)
+                    ha_c, hb_c, corr_mask_a = corrupt_mid_features(ha, hb, return_mask=True)
+                    out_corr = model.forward_joint(ha_c, hb_c, text_anchors=runtime_text_anchors, num_rounds=num_rounds)
 
                 losses = loss_fn(
                     out_joint=out_j,
@@ -653,6 +692,7 @@ def main() -> None:
                     out_single_a=out_sa,
                     out_single_b=out_sb,
                     out_corrupted=out_corr,
+                    corrupt_mask_a=corr_mask_a,
                 )
 
             scaler.scale(losses["loss"]).backward()
@@ -667,7 +707,7 @@ def main() -> None:
             for k in meter:
                 meter[k].append(float(losses[k].item()))
 
-        val_res = evaluate_recbind(model, suite, va_loader, task_type, class_protos, text_anchors, num_rounds, device, dtype)
+        val_res = evaluate_recbind(model, suite, va_loader, task_type, class_protos, runtime_text_anchors, num_rounds, device, dtype)
         pure_cm = (cfg["dataset"] == "llvip" and args.llvip_mode == "retrieval")
         score = _primary_score(val_res, task_type, mod_a, mod_b, num_rounds, pure_cross_modal=pure_cm)
         ep_log = {
@@ -705,19 +745,23 @@ def main() -> None:
                     "split_layer_b": enc_b.split_layer,
                     "thermal_mode": cfg.get("thermal_mode"),
                     "num_thoughts": num_thoughts,
+                    "bottleneck_ratio": float(cfg.get("bottleneck_ratio", 0.5)),
                     "use_inner_link": not args.no_inner_link,
                     "use_arbitrator": not args.no_arbitrator,
                     "use_thought_bridge": not args.no_thought_bridge,
+                    "num_semantic_anchors": int(model.arbitrator.default_anchors.shape[0]) if model.arbitrator is not None else int(init_anchors.shape[0]),
+                    "late_fusion_hidden_dim": model.late_fusion_hidden_dim,
+                    "lora_rank": model.lora_rank,
                     "epoch": ep,
                     "best_val_score": best_score,
                 },
                 best_ckpt,
             )
 
-    # Final Test Evaluation on Best Checkpoint
+    # Final Test Evaluation on Best Checkpoint (selected strictly on independent validation split!)
     ckpt = torch.load(best_ckpt, map_location="cpu", weights_only=False)
     model.load_state_dict(ckpt["trainable_state_dict"], strict=False)
-    test_res = evaluate_recbind(model, suite, te_loader, task_type, class_protos, text_anchors, num_rounds, device, dtype)
+    test_res = evaluate_recbind(model, suite, te_loader, task_type, class_protos, runtime_text_anchors, num_rounds, device, dtype)
     history["best_epoch"] = ckpt["epoch"]
     history["best_val_score"] = best_score
     history["best_test"] = test_res

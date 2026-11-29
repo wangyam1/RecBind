@@ -18,22 +18,44 @@ Implements our 3 key contrastive innovations (each cleanly toggleable for ablati
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
+import math
+from typing import Dict, List, Optional, Tuple
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
 
+def _resolve_scale(
+    logit_scale: torch.Tensor | float,
+    max_scale: float = 100.0,
+    is_log_scale: bool = True,
+) -> torch.Tensor | float:
+    """Safely converts raw log-temperature or positive scale into a clamped positive scale.
+
+    Clamping in log-space BEFORE `exp()` prevents `exp(exp(...))` overflow and eliminates
+    `0 * inf = NaN` gradients when `logit_scale` starts near `ln(max_scale)` (e.g., ImageBind).
+    """
+    if torch.is_tensor(logit_scale):
+        if is_log_scale:
+            return logit_scale.float().clamp(min=math.log(1.0), max=math.log(max_scale)).exp()
+        return logit_scale.float().clamp(min=1.0, max=max_scale)
+    val = float(logit_scale)
+    if is_log_scale:
+        return math.exp(min(max(val, math.log(1.0)), math.log(max_scale)))
+    return min(max(val, 1.0), max_scale)
+
+
 def symmetric_infonce(
     emb_x: torch.Tensor,
     emb_y: torch.Tensor,
-    logit_scale: torch.Tensor | float = 14.2857,
+    logit_scale: torch.Tensor | float = 2.659260036932778,
+    is_log_scale: bool = True,
 ) -> torch.Tensor:
     """Standard symmetric CLIP/LanguageBind InfoNCE loss over L2-normalized `(B, D)` embeddings."""
     x = F.normalize(emb_x.float(), dim=-1)
     y = F.normalize(emb_y.float(), dim=-1)
-    scale = logit_scale.exp().clamp(max=100.0) if torch.is_tensor(logit_scale) else float(logit_scale)
+    scale = _resolve_scale(logit_scale, is_log_scale=is_log_scale)
     logits = scale * (x @ y.t())
     targets = torch.arange(x.shape[0], device=x.device)
     return 0.5 * (F.cross_entropy(logits, targets) + F.cross_entropy(logits.t(), targets))
@@ -137,7 +159,7 @@ class Stage1ManifoldAlignmentLoss(nn.Module):
         self,
         cos_weight: float = 1.0,
         mse_weight: float = 0.1,
-        rank_weight: float = 0.05,
+        rank_weight: float = 0.1,
         bridge_weight: float = 0.5,
     ):
         super().__init__()
@@ -153,21 +175,42 @@ class Stage1ManifoldAlignmentLoss(nn.Module):
         mse_l = F.mse_loss(p, t)
         return cos_l, mse_l
 
-    def forward(self, out: Dict[str, torch.Tensor]) -> Dict[str, torch.Tensor]:
-        c_oa, m_oa = self._align_pair(out["proj_b2a"], out["tgt_a"])
-        c_ob, m_ob = self._align_pair(out["proj_a2b"], out["tgt_b"])
-        c_ia, m_ia = self._align_pair(out["in_a"], out["tgt_a"])
-        c_ib, m_ib = self._align_pair(out["in_b"], out["tgt_b"])
+    def forward(self, out: Dict[str, Optional[torch.Tensor]]) -> Dict[str, torch.Tensor]:
+        cos_terms: List[torch.Tensor] = []
+        mse_terms: List[torch.Tensor] = []
+        for pred_key, tgt_key in (
+            ("proj_b2a", "tgt_a"),
+            ("proj_a2b", "tgt_b"),
+            ("in_a", "tgt_a"),
+            ("in_b", "tgt_b"),
+        ):
+            pred = out.get(pred_key)
+            tgt = out.get(tgt_key)
+            if pred is not None and tgt is not None:
+                c_l, m_l = self._align_pair(pred, tgt)
+                cos_terms.append(c_l)
+                mse_terms.append(m_l)
 
-        cos_loss = 0.25 * (c_oa + c_ob + c_ia + c_ib)
-        mse_loss = 0.25 * (m_oa + m_ob + m_ia + m_ib)
-        rank_loss = 0.5 * (_variance_covariance_reg(out["in_a"]) + _variance_covariance_reg(out["in_b"]))
+        ref_t = out["tgt_a"] if out.get("tgt_a") is not None else out["tgt_b"]
+        assert ref_t is not None
+        cos_loss = sum(cos_terms) / float(len(cos_terms)) if cos_terms else ref_t.new_zeros(())
+        mse_loss = sum(mse_terms) / float(len(mse_terms)) if mse_terms else ref_t.new_zeros(())
 
-        bridge_loss = cos_loss.new_zeros(())
-        if out.get("pred_b_from_a") is not None:
-            cb1, mb1 = self._align_pair(out["pred_b_from_a"], out["s_b"])
-            cb2, mb2 = self._align_pair(out["pred_a_from_b"], out["s_a"])
-            bridge_loss = 0.5 * (cb1 + cb2) + 0.1 * 0.5 * (mb1 + mb2)
+        rank_terms: List[torch.Tensor] = []
+        for key in ("in_a", "in_b"):
+            t_in = out.get(key)
+            if t_in is not None:
+                rank_terms.append(_variance_covariance_reg(t_in))
+        rank_loss = sum(rank_terms) / float(len(rank_terms)) if rank_terms else ref_t.new_zeros(())
+
+        bridge_terms: List[torch.Tensor] = []
+        if out.get("pred_b_from_a") is not None and out.get("s_b") is not None:
+            cb1, mb1 = self._align_pair(out["pred_b_from_a"], out["s_b"])  # type: ignore[arg-type]
+            bridge_terms.append(cb1 + 0.1 * mb1)
+        if out.get("pred_a_from_b") is not None and out.get("s_a") is not None:
+            cb2, mb2 = self._align_pair(out["pred_a_from_b"], out["s_a"])  # type: ignore[arg-type]
+            bridge_terms.append(cb2 + 0.1 * mb2)
+        bridge_loss = sum(bridge_terms) / float(len(bridge_terms)) if bridge_terms else ref_t.new_zeros(())
 
         total = (
             self.cos_weight * cos_loss
@@ -239,9 +282,9 @@ class RecBindCompositeLoss(nn.Module):
         class_protos: Optional[torch.Tensor] = None,
         labels: Optional[torch.Tensor] = None,
     ) -> Dict[str, torch.Tensor]:
-        scale = logit_scale.exp().clamp(max=100.0)
+        scale = _resolve_scale(logit_scale, is_log_scale=True)
         # 1. Direct Cross-Modal Contrastive Loss (A <-> B)
-        l_cross = symmetric_infonce(e_a, e_b, scale)
+        l_cross = symmetric_infonce(e_a, e_b, scale, is_log_scale=False)
 
         # 2. Language-Anchored Alignment + 3. Tri-Modal Gramian Volume Loss
         if self.task_type == "retrieval":
@@ -249,9 +292,9 @@ class RecBindCompositeLoss(nn.Module):
             if has_distinct_text:
                 assert text_embeds is not None
                 l_lang = (
-                    symmetric_infonce(e_f, text_embeds, scale)
-                    + 0.5 * symmetric_infonce(e_a, text_embeds, scale)
-                    + 0.5 * symmetric_infonce(e_b, text_embeds, scale)
+                    symmetric_infonce(e_f, text_embeds, scale, is_log_scale=False)
+                    + 0.5 * symmetric_infonce(e_a, text_embeds, scale, is_log_scale=False)
+                    + 0.5 * symmetric_infonce(e_b, text_embeds, scale, is_log_scale=False)
                 ) / 2.0
                 l_geo = (
                     tri_modal_gram_loss(e_a, e_b, text_embeds, volume_scale=self.gram_scale)
@@ -297,11 +340,13 @@ class RecBindCompositeLoss(nn.Module):
         out_single_a: Optional[Dict[str, object]] = None,
         out_single_b: Optional[Dict[str, object]] = None,
         out_corrupted: Optional[Dict[str, object]] = None,
+        corrupt_mask_a: Optional[torch.Tensor] = None,
     ) -> Dict[str, torch.Tensor]:
         embeds_a: List[torch.Tensor] = out_joint["embeds_a"]  # type: ignore[assignment]
         embeds_b: List[torch.Tensor] = out_joint["embeds_b"]  # type: ignore[assignment]
         embeds_f: List[torch.Tensor] = out_joint["embeds_fused"]  # type: ignore[assignment]
         num_r = len(embeds_f)
+        scale = _resolve_scale(logit_scale, is_log_scale=True)
 
         # Final round primary contrastive objective
         final_terms = self._round_contrastive_loss(
@@ -327,45 +372,65 @@ class RecBindCompositeLoss(nn.Module):
             l_geo = l_geo + self.w_inter_round * (inter_g / denom)
 
         # Innovation 2: Monotonic Recursive Hard-Negative Margin Loss (r=2..R beats sg(r-1))
+        # Combines fused-to-text AND cross-modal A<->B margin (0.7 * mono_text + 0.3 * mono_ab) when text is present.
         has_distinct_text = text_embeds is not None and float(text_embeds.float().std(dim=0).mean().item()) > 1e-4
         l_mono = l_cross.new_zeros(())
         if num_r >= 2 and self.w_mono > 0:
             mono_acc = l_cross.new_zeros(())
             for r_idx in range(1, num_r):
+                m_ab_cur = 0.5 * (
+                    self._hard_neg_margin_retrieval(embeds_a[r_idx], embeds_b[r_idx])
+                    + self._hard_neg_margin_retrieval(embeds_b[r_idx], embeds_a[r_idx])
+                )
+                m_ab_prev = 0.5 * (
+                    self._hard_neg_margin_retrieval(embeds_a[r_idx - 1].detach(), embeds_b[r_idx - 1].detach())
+                    + self._hard_neg_margin_retrieval(embeds_b[r_idx - 1].detach(), embeds_a[r_idx - 1].detach())
+                )
+                mono_ab = F.relu(self.mono_margin - (m_ab_cur - m_ab_prev)).mean()
+
                 if self.task_type == "retrieval" and has_distinct_text and text_embeds is not None:
                     m_cur = self._hard_neg_margin_retrieval(embeds_f[r_idx], text_embeds)
                     m_prev = self._hard_neg_margin_retrieval(embeds_f[r_idx - 1].detach(), text_embeds)
+                    mono_text = F.relu(self.mono_margin - (m_cur - m_prev)).mean()
+                    mono_acc = mono_acc + 0.7 * mono_text + 0.3 * mono_ab
                 elif class_protos is not None and labels is not None:
                     m_cur = self._hard_neg_margin_cls(embeds_f[r_idx], class_protos, labels)
                     m_prev = self._hard_neg_margin_cls(embeds_f[r_idx - 1].detach(), class_protos, labels)
+                    mono_text = F.relu(self.mono_margin - (m_cur - m_prev)).mean()
+                    mono_acc = mono_acc + 0.7 * mono_text + 0.3 * mono_ab
                 else:
-                    m_cur = self._hard_neg_margin_retrieval(embeds_a[r_idx], embeds_b[r_idx])
-                    m_prev = self._hard_neg_margin_retrieval(embeds_a[r_idx - 1].detach(), embeds_b[r_idx - 1].detach())
-                mono_acc = mono_acc + F.relu(self.mono_margin - (m_cur - m_prev)).mean()
+                    mono_acc = mono_acc + mono_ab
             l_mono = mono_acc / float(num_r - 1)
 
         # Bridge distillation + independent single-modal emergent alignment (`V -> A`, `RGB -> I`!)
         l_bridge = l_cross.new_zeros(())
         if self.w_bridge > 0:
             thoughts = out_joint.get("thoughts")
-            if isinstance(thoughts, dict) and thoughts.get("pred_b"):
-                b_acc = l_cross.new_zeros(())
-                n_t = len(thoughts["pred_b"])
-                for sa, sb, pb, pa in zip(thoughts["s_a"], thoughts["s_b"], thoughts["pred_b"], thoughts["pred_a"]):
-                    b_acc = b_acc + 0.5 * (
+            if isinstance(thoughts, dict):
+                b_terms: List[torch.Tensor] = []
+                if thoughts.get("pred_b") and thoughts.get("s_b"):
+                    pb_acc = sum(
                         (1.0 - F.cosine_similarity(pb.float(), sb.detach().float(), dim=-1)).mean()
-                        + (1.0 - F.cosine_similarity(pa.float(), sa.detach().float(), dim=-1)).mean()
-                    )
-                l_bridge = l_bridge + b_acc / float(n_t)
+                        for pb, sb in zip(thoughts["pred_b"], thoughts["s_b"])
+                    ) / float(len(thoughts["pred_b"]))
+                    b_terms.append(pb_acc)
+                if thoughts.get("pred_a") and thoughts.get("s_a"):
+                    pa_acc = sum(
+                        (1.0 - F.cosine_similarity(pa.float(), sa.detach().float(), dim=-1)).mean()
+                        for pa, sa in zip(thoughts["pred_a"], thoughts["s_a"])
+                    ) / float(len(thoughts["pred_a"]))
+                    b_terms.append(pa_acc)
+                if b_terms:
+                    l_bridge = l_bridge + sum(b_terms) / float(len(b_terms))
 
             if out_single_a is not None and out_single_b is not None:
                 sa_emb: torch.Tensor = out_single_a["final_embed"]  # type: ignore[assignment]
                 sb_emb: torch.Tensor = out_single_b["final_embed"]  # type: ignore[assignment]
-                scale = logit_scale.exp().clamp(max=100.0)
-                l_bridge = l_bridge + symmetric_infonce(sa_emb, sb_emb, scale)
+                l_bridge = l_bridge + symmetric_infonce(sa_emb, sb_emb, scale, is_log_scale=False)
                 if self.task_type == "retrieval" and has_distinct_text and text_embeds is not None:
                     l_bridge = l_bridge + 0.5 * (
-                        symmetric_infonce(sa_emb, text_embeds, scale) + symmetric_infonce(sb_emb, text_embeds, scale)
+                        symmetric_infonce(sa_emb, text_embeds, scale, is_log_scale=False)
+                        + symmetric_infonce(sb_emb, text_embeds, scale, is_log_scale=False)
                     )
                 elif class_protos is not None and labels is not None:
                     protos = F.normalize(class_protos.float(), dim=-1)
@@ -375,23 +440,44 @@ class RecBindCompositeLoss(nn.Module):
                     )
 
         # Innovation 3: Training-only Corruption-Consistency Contrastive Denoising
+        # Explicitly shields BOTH fused AND the clean partner's joint embedding from corrupted-side noise!
         l_corr = l_cross.new_zeros(())
         if out_corrupted is not None and self.w_corr > 0:
             cf = out_corrupted["final_fused"]  # type: ignore[assignment]
             ca = out_corrupted["final_a"]  # type: ignore[assignment]
             cb = out_corrupted["final_b"]  # type: ignore[assignment]
-            # Pull recursively denoised corrupted embeddings toward clean detached final embeddings + text
-            l_corr = (
-                (1.0 - F.cosine_similarity(cf.float(), embeds_f[-1].detach().float(), dim=-1)).mean()
-                + 0.5 * (1.0 - F.cosine_similarity(ca.float(), embeds_a[-1].detach().float(), dim=-1)).mean()
-                + 0.5 * (1.0 - F.cosine_similarity(cb.float(), embeds_b[-1].detach().float(), dim=-1)).mean()
-            )
+            cos_f = 1.0 - F.cosine_similarity(cf.float(), embeds_f[-1].detach().float(), dim=-1)
+            cos_a = 1.0 - F.cosine_similarity(ca.float(), embeds_a[-1].detach().float(), dim=-1)
+            cos_b = 1.0 - F.cosine_similarity(cb.float(), embeds_b[-1].detach().float(), dim=-1)
+
+            clean_joint: Optional[torch.Tensor] = None
+            if corrupt_mask_a is not None:
+                # corrupt_mask_a[i] == True => modality A corrupted (modality B is clean)
+                mask_a_clean = (~corrupt_mask_a).to(device=cf.device, dtype=torch.bool)
+                clean_joint = torch.where(mask_a_clean.unsqueeze(-1), ca, cb)
+                clean_tgt = torch.where(mask_a_clean.unsqueeze(-1), embeds_a[-1].detach(), embeds_b[-1].detach())
+                clean_r1 = torch.where(mask_a_clean.unsqueeze(-1), embeds_a[0].detach(), embeds_b[0].detach())
+                cos_clean = (
+                    1.0 - F.cosine_similarity(clean_joint.float(), clean_tgt.float(), dim=-1)
+                ).mean() + 0.5 * (
+                    1.0 - F.cosine_similarity(clean_joint.float(), clean_r1.float(), dim=-1)
+                ).mean()
+                cos_recov = torch.where(mask_a_clean, cos_b, cos_a).mean()
+                l_corr = cos_f.mean() + cos_clean + 0.5 * cos_recov
+            else:
+                l_corr = cos_f.mean() + 0.5 * cos_a.mean() + 0.5 * cos_b.mean()
+
             if self.task_type == "classification" and class_protos is not None and labels is not None:
-                scale = logit_scale.exp().clamp(max=100.0)
                 protos = F.normalize(class_protos.float(), dim=-1)
                 l_corr = l_corr + 0.5 * F.cross_entropy(scale * (F.normalize(cf.float(), dim=-1) @ protos.t()), labels)
+                if clean_joint is not None:
+                    l_corr = l_corr + 0.5 * F.cross_entropy(
+                        scale * (F.normalize(clean_joint.float(), dim=-1) @ protos.t()), labels
+                    )
             elif self.task_type == "retrieval" and has_distinct_text and text_embeds is not None:
-                l_corr = l_corr + 0.5 * symmetric_infonce(cf, text_embeds, logit_scale)
+                l_corr = l_corr + 0.5 * symmetric_infonce(cf, text_embeds, scale, is_log_scale=False)
+                if clean_joint is not None:
+                    l_corr = l_corr + 0.5 * symmetric_infonce(clean_joint, text_embeds, scale, is_log_scale=False)
 
         # Anchor preservation (prevents catastrophic drift from LanguageBind's zero-shot semantic manifold)
         l_anchor = l_cross.new_zeros(())
