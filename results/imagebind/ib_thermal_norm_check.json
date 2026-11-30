@@ -1,0 +1,17 @@
+{
+  "gray_raw": {
+    "cls_rgb_top1": 67.5000011920929,
+    "cls_ir_top1": 58.33333134651184,
+    "ret120_rgb2ir_r1": 5.0,
+    "ret120_ir2rgb_r1": 3.3333333333333335,
+    "combined": 31.249999006589253
+  },
+  "gray_clip": {
+    "cls_rgb_top1": 67.5000011920929,
+    "cls_ir_top1": 66.66666865348816,
+    "ret120_rgb2ir_r1": 4.166666666666667,
+    "ret120_ir2rgb_r1": 6.666666666666667,
+    "combined": 36.041667660077415
+  },
+  "selected_thermal_mode": "gray_clip"
+}

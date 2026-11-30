@@ -1,0 +1,90 @@
+{
+  "dataset": "ave",
+  "split": "test",
+  "num_samples": 402,
+  "modalities": [
+    "video",
+    "audio"
+  ],
+  "corruption": {
+    "a": null,
+    "sev_a": 0.0,
+    "b": null,
+    "sev_b": 0.0
+  },
+  "mid_layer_spectral": {
+    "rank_a": {
+      "erank": 38.57038879394531,
+      "top3_var_pct": 30.67381978034973,
+      "top16_var_pct": 60.728222131729126,
+      "top32_var_pct": 78.71005535125732
+    },
+    "rank_b": {
+      "erank": 39.548240661621094,
+      "top3_var_pct": 26.751935482025146,
+      "top16_var_pct": 63.48260045051575,
+      "top32_var_pct": 81.38161301612854
+    },
+    "grassmann_omega_16": null,
+    "raw_cosine": null
+  },
+  "output_spectral": {
+    "rank_a": {
+      "erank": 42.92123794555664,
+      "top3_var_pct": 23.973271250724792,
+      "top16_var_pct": 59.56199765205383,
+      "top32_var_pct": 79.58366870880127
+    },
+    "rank_b": {
+      "erank": 39.45257568359375,
+      "top3_var_pct": 24.449196457862854,
+      "top16_var_pct": 63.9424204826355,
+      "top32_var_pct": 84.19808745384216
+    },
+    "grassmann_omega_16": 0.6163775324821472,
+    "raw_cosine": 0.4116458296775818
+  },
+  "modality_gap": {
+    "modality_gap_l2": 0.6660895943641663,
+    "paired_cosine": 0.4116458296775818,
+    "alignment_l2": 1.176708698272705
+  },
+  "emergent_retrieval": {
+    "video_to_audio": {
+      "R@1": 56.21890547263681,
+      "R@5": 86.81592039800995,
+      "R@10": 93.28358208955224,
+      "MedR": 1.0,
+      "MeanR": 3.8308457711442787
+    },
+    "audio_to_video": {
+      "R@1": 53.98009950248756,
+      "R@5": 82.08955223880596,
+      "R@10": 92.03980099502488,
+      "MedR": 1.0,
+      "MeanR": 4.251243781094527
+    }
+  },
+  "zero_shot_classification": {
+    "video_to_text": {
+      "Top1": 79.35323119163513,
+      "Top5": 95.27363181114197,
+      "MacroF1": 78.42983219988284
+    },
+    "audio_to_text": {
+      "Top1": 82.58706331253052,
+      "Top5": 97.26368188858032,
+      "MacroF1": 79.90436712322256
+    },
+    "video+audio_naive_to_text": {
+      "Top1": 86.56716346740723,
+      "Top5": 98.75621795654297,
+      "MacroF1": 84.5306555862601
+    },
+    "video+audio_entropy_weighted_to_text": {
+      "Top1": 86.56716346740723,
+      "Top5": 98.75621795654297,
+      "MacroF1": 84.86328359196342
+    }
+  }
+}

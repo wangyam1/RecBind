@@ -1,0 +1,1177 @@
+{
+  "config": {
+    "backbone": "imagebind",
+    "dataset": "ave",
+    "task_type": "classification",
+    "modality_a": "video",
+    "modality_b": "audio",
+    "audio_mode": "imagebind",
+    "split_layer": 24,
+    "split_layer_a": 24,
+    "split_layer_b": 8,
+    "num_thoughts": 4,
+    "bottleneck_ratio": 0.5,
+    "max_rounds": 3,
+    "num_frames": 8,
+    "train": {
+      "stage1_epochs": 3,
+      "stage2_epochs": 6,
+      "batch_size": 24,
+      "lr_stage1": 0.0005,
+      "lr_stage2": 0.0003,
+      "weight_decay": 0.01,
+      "corrupt_prob": 0.35,
+      "w_cross": 1.0,
+      "w_lang": 1.0,
+      "w_tri_geo": 0.5,
+      "w_mono": 0.3,
+      "w_corr": 0.4,
+      "w_bridge": 0.35,
+      "w_anchor": 0.05
+    }
+  },
+  "args": {
+    "config": "configs/imagebind_ave.yaml",
+    "cache_dir": "/content/recbind_cache",
+    "precache_dir": null,
+    "mid_cache_dir": "/content/mid_cache",
+    "save_dir": "/content/ib_ave_runs/ib_ave_late_fusion_arb",
+    "topology": "late_fusion_arb",
+    "llvip_mode": "cls",
+    "thermal_mode": null,
+    "num_rounds": 3,
+    "split_layer": null,
+    "num_thoughts": null,
+    "stage1_epochs": 0,
+    "stage2_epochs": 5,
+    "skip_stage1": false,
+    "no_inner_link": false,
+    "no_arbitrator": false,
+    "no_thought_bridge": false,
+    "batch_size": 16,
+    "lr_stage1": null,
+    "lr_stage2": null,
+    "w_cross": null,
+    "w_lang": null,
+    "w_tri_geo": null,
+    "w_mono": null,
+    "w_corr": null,
+    "w_bridge": null,
+    "w_anchor": null,
+    "corrupt_prob": null,
+    "max_train_samples": null,
+    "max_val_samples": null,
+    "max_test_samples": null,
+    "num_workers": 4,
+    "precision": "bf16",
+    "grad_ckpt": false,
+    "seed": 42
+  },
+  "params": {
+    "frozen_M": 719.06509,
+    "trainable_M": 14.354891,
+    "trainable_pct": 1.9572538752526842
+  },
+  "stage1": [],
+  "stage2": [
+    {
+      "epoch": 1,
+      "train_losses": {
+        "loss": 1.8190410094192395,
+        "l_cross": 0.17121484623147318,
+        "l_lang": 0.3740609288327575,
+        "l_geo": 1.5451607409004982,
+        "l_mono": 0.04116060183598445,
+        "l_corr": 0.5041457675397396,
+        "l_bridge": 0.748298367485404
+      },
+      "val_score": 76.74129493942308,
+      "val": {
+        "per_round": {
+          "R=1": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 55.97014925373134,
+                "R@5": 86.06965174129353,
+                "R@10": 94.02985074626865,
+                "MedR": 1.0,
+                "MeanR": 3.2661691542288556
+              },
+              "audio_to_video": {
+                "R@1": 49.50248756218905,
+                "R@5": 86.56716417910448,
+                "R@10": 93.78109452736318,
+                "MedR": 2.0,
+                "MeanR": 3.8482587064676617
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.6593470573425293,
+              "paired_cosine": 0.4197221100330353,
+              "alignment_l2": 1.1605560779571533
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.6593470573425293,
+              "paired_cosine": 0.4197221100330353,
+              "alignment_l2": 1.1605560779571533
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 82.08954930305481,
+                "Top5": 97.26368188858032,
+                "MacroF1": 81.14031052475693
+              },
+              "audio_single": {
+                "Top1": 85.57214140892029,
+                "Top5": 99.00497794151306,
+                "MacroF1": 83.60431140292197
+              },
+              "video_joint": {
+                "Top1": 82.08954930305481,
+                "Top5": 97.26368188858032,
+                "MacroF1": 81.14031052475693
+              },
+              "audio_joint": {
+                "Top1": 85.57214140892029,
+                "Top5": 99.00497794151306,
+                "MacroF1": 83.60431140292197
+              },
+              "video+audio_fused": {
+                "Top1": 91.54228568077087,
+                "Top5": 99.50248599052429,
+                "MacroF1": 90.02104179998364
+              }
+            }
+          },
+          "R=2": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 43.53233830845771,
+                "R@5": 80.8457711442786,
+                "R@10": 91.29353233830845,
+                "MedR": 2.0,
+                "MeanR": 4.786069651741293
+              },
+              "audio_to_video": {
+                "R@1": 42.039800995024876,
+                "R@5": 80.59701492537313,
+                "R@10": 91.29353233830845,
+                "MedR": 2.0,
+                "MeanR": 4.751243781094527
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.41391366720199585,
+              "paired_cosine": 0.362303763628006,
+              "alignment_l2": 1.275392770767212
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.8155917525291443,
+              "paired_cosine": 0.4194789528846741,
+              "alignment_l2": 1.16104257106781
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 92.53731369972229,
+                "Top5": 99.25373196601868,
+                "MacroF1": 92.86810102594656
+              },
+              "audio_single": {
+                "Top1": 90.79601764678955,
+                "Top5": 99.50248599052429,
+                "MacroF1": 90.12457851029076
+              },
+              "video_joint": {
+                "Top1": 93.78109574317932,
+                "Top5": 100.0,
+                "MacroF1": 93.693092010113
+              },
+              "audio_joint": {
+                "Top1": 94.77611780166626,
+                "Top5": 100.0,
+                "MacroF1": 94.77429377333816
+              },
+              "video+audio_fused": {
+                "Top1": 95.02487778663635,
+                "Top5": 100.0,
+                "MacroF1": 95.06112027984486
+              }
+            }
+          },
+          "R=3": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 43.53233830845771,
+                "R@5": 80.8457711442786,
+                "R@10": 91.29353233830845,
+                "MedR": 2.0,
+                "MeanR": 4.786069651741293
+              },
+              "audio_to_video": {
+                "R@1": 42.039800995024876,
+                "R@5": 80.59701492537313,
+                "R@10": 91.29353233830845,
+                "MedR": 2.0,
+                "MeanR": 4.751243781094527
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.41391366720199585,
+              "paired_cosine": 0.362303763628006,
+              "alignment_l2": 1.275392770767212
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.8155917525291443,
+              "paired_cosine": 0.4194789528846741,
+              "alignment_l2": 1.16104257106781
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 92.53731369972229,
+                "Top5": 99.25373196601868,
+                "MacroF1": 92.86810102594656
+              },
+              "audio_single": {
+                "Top1": 90.79601764678955,
+                "Top5": 99.50248599052429,
+                "MacroF1": 90.12457851029076
+              },
+              "video_joint": {
+                "Top1": 93.78109574317932,
+                "Top5": 100.0,
+                "MacroF1": 93.693092010113
+              },
+              "audio_joint": {
+                "Top1": 94.77611780166626,
+                "Top5": 100.0,
+                "MacroF1": 94.77429377333816
+              },
+              "video+audio_fused": {
+                "Top1": 95.02487778663635,
+                "Top5": 100.0,
+                "MacroF1": 95.06112027984486
+              }
+            }
+          }
+        },
+        "avg_rounds_executed": 1.0,
+        "ms_per_sample": 11.15428579353238,
+        "num_samples": 402
+      }
+    },
+    {
+      "epoch": 2,
+      "train_losses": {
+        "loss": 0.9239156357944012,
+        "l_cross": 0.13037831107011208,
+        "l_lang": 0.14766742233769037,
+        "l_geo": 0.7047911641689447,
+        "l_mono": 0.02511366972556481,
+        "l_corr": 0.2888209798301642,
+        "l_bridge": 0.41025178354734987
+      },
+      "val_score": 79.08582047146945,
+      "val": {
+        "per_round": {
+          "R=1": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 55.97014925373134,
+                "R@5": 86.06965174129353,
+                "R@10": 94.02985074626865,
+                "MedR": 1.0,
+                "MeanR": 3.2661691542288556
+              },
+              "audio_to_video": {
+                "R@1": 49.50248756218905,
+                "R@5": 86.56716417910448,
+                "R@10": 93.78109452736318,
+                "MedR": 2.0,
+                "MeanR": 3.8482587064676617
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.6593470573425293,
+              "paired_cosine": 0.4197221100330353,
+              "alignment_l2": 1.1605560779571533
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.6593470573425293,
+              "paired_cosine": 0.4197221100330353,
+              "alignment_l2": 1.1605560779571533
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 82.08954930305481,
+                "Top5": 97.26368188858032,
+                "MacroF1": 81.14031052475693
+              },
+              "audio_single": {
+                "Top1": 85.57214140892029,
+                "Top5": 99.00497794151306,
+                "MacroF1": 83.60431140292197
+              },
+              "video_joint": {
+                "Top1": 82.08954930305481,
+                "Top5": 97.26368188858032,
+                "MacroF1": 81.14031052475693
+              },
+              "audio_joint": {
+                "Top1": 85.57214140892029,
+                "Top5": 99.00497794151306,
+                "MacroF1": 83.60431140292197
+              },
+              "video+audio_fused": {
+                "Top1": 91.54228568077087,
+                "Top5": 99.50248599052429,
+                "MacroF1": 90.02104179998364
+              }
+            }
+          },
+          "R=2": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 51.74129353233831,
+                "R@5": 84.32835820895522,
+                "R@10": 93.53233830845771,
+                "MedR": 1.0,
+                "MeanR": 4.119402985074627
+              },
+              "audio_to_video": {
+                "R@1": 43.53233830845771,
+                "R@5": 83.83084577114428,
+                "R@10": 93.53233830845771,
+                "MedR": 2.0,
+                "MeanR": 4.487562189054726
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.4010258615016937,
+              "paired_cosine": 0.380638986825943,
+              "alignment_l2": 1.238722324371338
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.8687983751296997,
+              "paired_cosine": 0.3972611725330353,
+              "alignment_l2": 1.2054780721664429
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 94.02984976768494,
+                "Top5": 99.75124597549438,
+                "MacroF1": 94.53910551867138
+              },
+              "audio_single": {
+                "Top1": 90.54726362228394,
+                "Top5": 99.00497794151306,
+                "MacroF1": 89.9044887108039
+              },
+              "video_joint": {
+                "Top1": 96.01989984512329,
+                "Top5": 100.0,
+                "MacroF1": 96.33766989299083
+              },
+              "audio_joint": {
+                "Top1": 95.52238583564758,
+                "Top5": 100.0,
+                "MacroF1": 95.59996535607527
+              },
+              "video+audio_fused": {
+                "Top1": 96.01989984512329,
+                "Top5": 100.0,
+                "MacroF1": 96.30904034400916
+              }
+            }
+          },
+          "R=3": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 51.74129353233831,
+                "R@5": 84.32835820895522,
+                "R@10": 93.53233830845771,
+                "MedR": 1.0,
+                "MeanR": 4.119402985074627
+              },
+              "audio_to_video": {
+                "R@1": 43.53233830845771,
+                "R@5": 83.83084577114428,
+                "R@10": 93.53233830845771,
+                "MedR": 2.0,
+                "MeanR": 4.487562189054726
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.4010258615016937,
+              "paired_cosine": 0.380638986825943,
+              "alignment_l2": 1.238722324371338
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.8687983751296997,
+              "paired_cosine": 0.3972611725330353,
+              "alignment_l2": 1.2054780721664429
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 94.02984976768494,
+                "Top5": 99.75124597549438,
+                "MacroF1": 94.53910551867138
+              },
+              "audio_single": {
+                "Top1": 90.54726362228394,
+                "Top5": 99.00497794151306,
+                "MacroF1": 89.9044887108039
+              },
+              "video_joint": {
+                "Top1": 96.01989984512329,
+                "Top5": 100.0,
+                "MacroF1": 96.33766989299083
+              },
+              "audio_joint": {
+                "Top1": 95.52238583564758,
+                "Top5": 100.0,
+                "MacroF1": 95.59996535607527
+              },
+              "video+audio_fused": {
+                "Top1": 96.01989984512329,
+                "Top5": 100.0,
+                "MacroF1": 96.30904034400916
+              }
+            }
+          }
+        },
+        "avg_rounds_executed": 1.0,
+        "ms_per_sample": 11.224734278607006,
+        "num_samples": 402
+      }
+    },
+    {
+      "epoch": 3,
+      "train_losses": {
+        "loss": 0.6796819414370335,
+        "l_cross": 0.09930925209146853,
+        "l_lang": 0.09091189868936803,
+        "l_geo": 0.5584403275010678,
+        "l_mono": 0.02238906117585989,
+        "l_corr": 0.2229559993228087,
+        "l_bridge": 0.2527646586800424
+      },
+      "val_score": 79.94402800033342,
+      "val": {
+        "per_round": {
+          "R=1": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 55.97014925373134,
+                "R@5": 86.06965174129353,
+                "R@10": 94.02985074626865,
+                "MedR": 1.0,
+                "MeanR": 3.2661691542288556
+              },
+              "audio_to_video": {
+                "R@1": 49.50248756218905,
+                "R@5": 86.56716417910448,
+                "R@10": 93.78109452736318,
+                "MedR": 2.0,
+                "MeanR": 3.8482587064676617
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.6593470573425293,
+              "paired_cosine": 0.4197221100330353,
+              "alignment_l2": 1.1605560779571533
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.6593470573425293,
+              "paired_cosine": 0.4197221100330353,
+              "alignment_l2": 1.1605560779571533
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 82.08954930305481,
+                "Top5": 97.26368188858032,
+                "MacroF1": 81.14031052475693
+              },
+              "audio_single": {
+                "Top1": 85.57214140892029,
+                "Top5": 99.00497794151306,
+                "MacroF1": 83.60431140292197
+              },
+              "video_joint": {
+                "Top1": 82.08954930305481,
+                "Top5": 97.26368188858032,
+                "MacroF1": 81.14031052475693
+              },
+              "audio_joint": {
+                "Top1": 85.57214140892029,
+                "Top5": 99.00497794151306,
+                "MacroF1": 83.60431140292197
+              },
+              "video+audio_fused": {
+                "Top1": 91.54228568077087,
+                "Top5": 99.50248599052429,
+                "MacroF1": 90.02104179998364
+              }
+            }
+          },
+          "R=2": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 50.74626865671642,
+                "R@5": 83.33333333333333,
+                "R@10": 94.02985074626865,
+                "MedR": 1.0,
+                "MeanR": 3.9054726368159205
+              },
+              "audio_to_video": {
+                "R@1": 48.507462686567166,
+                "R@5": 84.57711442786069,
+                "R@10": 94.77611940298507,
+                "MedR": 2.0,
+                "MeanR": 3.990049751243781
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.37176695466041565,
+              "paired_cosine": 0.39459383487701416,
+              "alignment_l2": 1.2108126878738403
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.8581427931785583,
+              "paired_cosine": 0.38102462887763977,
+              "alignment_l2": 1.2379511594772339
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 93.78109574317932,
+                "Top5": 99.75124597549438,
+                "MacroF1": 94.35132059245157
+              },
+              "audio_single": {
+                "Top1": 90.29850959777832,
+                "Top5": 99.00497794151306,
+                "MacroF1": 89.07925142593326
+              },
+              "video_joint": {
+                "Top1": 96.01989984512329,
+                "Top5": 100.0,
+                "MacroF1": 96.21079094665602
+              },
+              "audio_joint": {
+                "Top1": 96.517413854599,
+                "Top5": 100.0,
+                "MacroF1": 96.75172238776992
+              },
+              "video+audio_fused": {
+                "Top1": 96.2686538696289,
+                "Top5": 100.0,
+                "MacroF1": 96.56563269012558
+              }
+            }
+          },
+          "R=3": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 50.74626865671642,
+                "R@5": 83.33333333333333,
+                "R@10": 94.02985074626865,
+                "MedR": 1.0,
+                "MeanR": 3.9054726368159205
+              },
+              "audio_to_video": {
+                "R@1": 48.507462686567166,
+                "R@5": 84.57711442786069,
+                "R@10": 94.77611940298507,
+                "MedR": 2.0,
+                "MeanR": 3.990049751243781
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.37176695466041565,
+              "paired_cosine": 0.39459383487701416,
+              "alignment_l2": 1.2108126878738403
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.8581427931785583,
+              "paired_cosine": 0.38102462887763977,
+              "alignment_l2": 1.2379511594772339
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 93.78109574317932,
+                "Top5": 99.75124597549438,
+                "MacroF1": 94.35132059245157
+              },
+              "audio_single": {
+                "Top1": 90.29850959777832,
+                "Top5": 99.00497794151306,
+                "MacroF1": 89.07925142593326
+              },
+              "video_joint": {
+                "Top1": 96.01989984512329,
+                "Top5": 100.0,
+                "MacroF1": 96.21079094665602
+              },
+              "audio_joint": {
+                "Top1": 96.517413854599,
+                "Top5": 100.0,
+                "MacroF1": 96.75172238776992
+              },
+              "video+audio_fused": {
+                "Top1": 96.2686538696289,
+                "Top5": 100.0,
+                "MacroF1": 96.56563269012558
+              }
+            }
+          }
+        },
+        "avg_rounds_executed": 1.0,
+        "ms_per_sample": 11.115115032338286,
+        "num_samples": 402
+      }
+    },
+    {
+      "epoch": 4,
+      "train_losses": {
+        "loss": 0.559137430973351,
+        "l_cross": 0.08494565034141907,
+        "l_lang": 0.05572182483620754,
+        "l_geo": 0.5101343559531065,
+        "l_mono": 0.017442836211277887,
+        "l_corr": 0.1610236272502404,
+        "l_bridge": 0.19505503315192002
+      },
+      "val_score": 79.86940256102167,
+      "val": {
+        "per_round": {
+          "R=1": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 55.97014925373134,
+                "R@5": 86.06965174129353,
+                "R@10": 94.02985074626865,
+                "MedR": 1.0,
+                "MeanR": 3.2661691542288556
+              },
+              "audio_to_video": {
+                "R@1": 49.50248756218905,
+                "R@5": 86.56716417910448,
+                "R@10": 93.78109452736318,
+                "MedR": 2.0,
+                "MeanR": 3.8482587064676617
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.6593470573425293,
+              "paired_cosine": 0.4197221100330353,
+              "alignment_l2": 1.1605560779571533
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.6593470573425293,
+              "paired_cosine": 0.4197221100330353,
+              "alignment_l2": 1.1605560779571533
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 82.08954930305481,
+                "Top5": 97.26368188858032,
+                "MacroF1": 81.14031052475693
+              },
+              "audio_single": {
+                "Top1": 85.57214140892029,
+                "Top5": 99.00497794151306,
+                "MacroF1": 83.60431140292197
+              },
+              "video_joint": {
+                "Top1": 82.08954930305481,
+                "Top5": 97.26368188858032,
+                "MacroF1": 81.14031052475693
+              },
+              "audio_joint": {
+                "Top1": 85.57214140892029,
+                "Top5": 99.00497794151306,
+                "MacroF1": 83.60431140292197
+              },
+              "video+audio_fused": {
+                "Top1": 91.54228568077087,
+                "Top5": 99.50248599052429,
+                "MacroF1": 90.02104179998364
+              }
+            }
+          },
+          "R=2": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 51.492537313432834,
+                "R@5": 85.57213930348259,
+                "R@10": 95.5223880597015,
+                "MedR": 1.0,
+                "MeanR": 3.7786069651741294
+              },
+              "audio_to_video": {
+                "R@1": 48.25870646766169,
+                "R@5": 84.57711442786069,
+                "R@10": 95.77114427860697,
+                "MedR": 2.0,
+                "MeanR": 3.9800995024875623
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.3510351777076721,
+              "paired_cosine": 0.40106579661369324,
+              "alignment_l2": 1.197868824005127
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.8027318716049194,
+              "paired_cosine": 0.41127705574035645,
+              "alignment_l2": 1.1774463653564453
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 93.53233575820923,
+                "Top5": 99.75124597549438,
+                "MacroF1": 94.07037536463925
+              },
+              "audio_single": {
+                "Top1": 91.29353165626526,
+                "Top5": 99.25373196601868,
+                "MacroF1": 90.76714349525766
+              },
+              "video_joint": {
+                "Top1": 94.77611780166626,
+                "Top5": 100.0,
+                "MacroF1": 95.0762915262102
+              },
+              "audio_joint": {
+                "Top1": 96.517413854599,
+                "Top5": 100.0,
+                "MacroF1": 96.738127195537
+              },
+              "video+audio_fused": {
+                "Top1": 96.01989984512329,
+                "Top5": 100.0,
+                "MacroF1": 96.32686910328209
+              }
+            }
+          },
+          "R=3": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 51.492537313432834,
+                "R@5": 85.57213930348259,
+                "R@10": 95.5223880597015,
+                "MedR": 1.0,
+                "MeanR": 3.7786069651741294
+              },
+              "audio_to_video": {
+                "R@1": 48.25870646766169,
+                "R@5": 84.57711442786069,
+                "R@10": 95.77114427860697,
+                "MedR": 2.0,
+                "MeanR": 3.9800995024875623
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.3510351777076721,
+              "paired_cosine": 0.40106579661369324,
+              "alignment_l2": 1.197868824005127
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.8027318716049194,
+              "paired_cosine": 0.41127705574035645,
+              "alignment_l2": 1.1774463653564453
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 93.53233575820923,
+                "Top5": 99.75124597549438,
+                "MacroF1": 94.07037536463925
+              },
+              "audio_single": {
+                "Top1": 91.29353165626526,
+                "Top5": 99.25373196601868,
+                "MacroF1": 90.76714349525766
+              },
+              "video_joint": {
+                "Top1": 94.77611780166626,
+                "Top5": 100.0,
+                "MacroF1": 95.0762915262102
+              },
+              "audio_joint": {
+                "Top1": 96.517413854599,
+                "Top5": 100.0,
+                "MacroF1": 96.738127195537
+              },
+              "video+audio_fused": {
+                "Top1": 96.01989984512329,
+                "Top5": 100.0,
+                "MacroF1": 96.32686910328209
+              }
+            }
+          }
+        },
+        "avg_rounds_executed": 1.0,
+        "ms_per_sample": 11.188394156716523,
+        "num_samples": 402
+      }
+    },
+    {
+      "epoch": 5,
+      "train_losses": {
+        "loss": 0.4681862034620001,
+        "l_cross": 0.05614395727976584,
+        "l_lang": 0.035601895321563534,
+        "l_geo": 0.47518139318204844,
+        "l_mono": 0.014711469411849976,
+        "l_corr": 0.15446356010551637,
+        "l_bridge": 0.1351763297123118
+      },
+      "val_score": 80.2611936057978,
+      "val": {
+        "per_round": {
+          "R=1": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 55.97014925373134,
+                "R@5": 86.06965174129353,
+                "R@10": 94.02985074626865,
+                "MedR": 1.0,
+                "MeanR": 3.2661691542288556
+              },
+              "audio_to_video": {
+                "R@1": 49.50248756218905,
+                "R@5": 86.56716417910448,
+                "R@10": 93.78109452736318,
+                "MedR": 2.0,
+                "MeanR": 3.8482587064676617
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.6593470573425293,
+              "paired_cosine": 0.4197221100330353,
+              "alignment_l2": 1.1605560779571533
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.6593470573425293,
+              "paired_cosine": 0.4197221100330353,
+              "alignment_l2": 1.1605560779571533
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 82.08954930305481,
+                "Top5": 97.26368188858032,
+                "MacroF1": 81.14031052475693
+              },
+              "audio_single": {
+                "Top1": 85.57214140892029,
+                "Top5": 99.00497794151306,
+                "MacroF1": 83.60431140292197
+              },
+              "video_joint": {
+                "Top1": 82.08954930305481,
+                "Top5": 97.26368188858032,
+                "MacroF1": 81.14031052475693
+              },
+              "audio_joint": {
+                "Top1": 85.57214140892029,
+                "Top5": 99.00497794151306,
+                "MacroF1": 83.60431140292197
+              },
+              "video+audio_fused": {
+                "Top1": 91.54228568077087,
+                "Top5": 99.50248599052429,
+                "MacroF1": 90.02104179998364
+              }
+            }
+          },
+          "R=2": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 52.985074626865675,
+                "R@5": 86.56716417910448,
+                "R@10": 95.02487562189054,
+                "MedR": 1.0,
+                "MeanR": 3.6865671641791047
+              },
+              "audio_to_video": {
+                "R@1": 49.004975124378106,
+                "R@5": 85.32338308457712,
+                "R@10": 95.77114427860697,
+                "MedR": 2.0,
+                "MeanR": 4.012437810945274
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.3385610580444336,
+              "paired_cosine": 0.4038959741592407,
+              "alignment_l2": 1.1922084093093872
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.7755932211875916,
+              "paired_cosine": 0.42486098408699036,
+              "alignment_l2": 1.1502784490585327
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 92.7860677242279,
+                "Top5": 99.75124597549438,
+                "MacroF1": 93.24131653831734
+              },
+              "audio_single": {
+                "Top1": 91.04477763175964,
+                "Top5": 99.25373196601868,
+                "MacroF1": 90.24520231531959
+              },
+              "video_joint": {
+                "Top1": 94.27860975265503,
+                "Top5": 100.0,
+                "MacroF1": 94.44494760720484
+              },
+              "audio_joint": {
+                "Top1": 96.517413854599,
+                "Top5": 100.0,
+                "MacroF1": 96.75424696542716
+              },
+              "video+audio_fused": {
+                "Top1": 96.01989984512329,
+                "Top5": 100.0,
+                "MacroF1": 96.34853164899756
+              }
+            }
+          },
+          "R=3": {
+            "emergent_independent": {
+              "video_to_audio": {
+                "R@1": 52.985074626865675,
+                "R@5": 86.56716417910448,
+                "R@10": 95.02487562189054,
+                "MedR": 1.0,
+                "MeanR": 3.6865671641791047
+              },
+              "audio_to_video": {
+                "R@1": 49.004975124378106,
+                "R@5": 85.32338308457712,
+                "R@10": 95.77114427860697,
+                "MedR": 2.0,
+                "MeanR": 4.012437810945274
+              }
+            },
+            "modality_gap_independent": {
+              "modality_gap_l2": 0.3385610580444336,
+              "paired_cosine": 0.4038959741592407,
+              "alignment_l2": 1.1922084093093872
+            },
+            "modality_gap_joint": {
+              "modality_gap_l2": 0.7755932211875916,
+              "paired_cosine": 0.42486098408699036,
+              "alignment_l2": 1.1502784490585327
+            },
+            "classification": {
+              "video_single": {
+                "Top1": 92.7860677242279,
+                "Top5": 99.75124597549438,
+                "MacroF1": 93.24131653831734
+              },
+              "audio_single": {
+                "Top1": 91.04477763175964,
+                "Top5": 99.25373196601868,
+                "MacroF1": 90.24520231531959
+              },
+              "video_joint": {
+                "Top1": 94.27860975265503,
+                "Top5": 100.0,
+                "MacroF1": 94.44494760720484
+              },
+              "audio_joint": {
+                "Top1": 96.517413854599,
+                "Top5": 100.0,
+                "MacroF1": 96.75424696542716
+              },
+              "video+audio_fused": {
+                "Top1": 96.01989984512329,
+                "Top5": 100.0,
+                "MacroF1": 96.34853164899756
+              }
+            }
+          }
+        },
+        "avg_rounds_executed": 1.0,
+        "ms_per_sample": 11.149721644278657,
+        "num_samples": 402
+      }
+    }
+  ],
+  "best_epoch": 5,
+  "best_val_score": 80.2611936057978,
+  "best_test": {
+    "per_round": {
+      "R=1": {
+        "emergent_independent": {
+          "video_to_audio": {
+            "R@1": 56.21890547263681,
+            "R@5": 86.81592039800995,
+            "R@10": 93.28358208955224,
+            "MedR": 1.0,
+            "MeanR": 3.8308457711442787
+          },
+          "audio_to_video": {
+            "R@1": 53.98009950248756,
+            "R@5": 82.08955223880596,
+            "R@10": 92.03980099502488,
+            "MedR": 1.0,
+            "MeanR": 4.251243781094527
+          }
+        },
+        "modality_gap_independent": {
+          "modality_gap_l2": 0.6660895943641663,
+          "paired_cosine": 0.4116458296775818,
+          "alignment_l2": 1.176708698272705
+        },
+        "modality_gap_joint": {
+          "modality_gap_l2": 0.6660895943641663,
+          "paired_cosine": 0.4116458296775818,
+          "alignment_l2": 1.176708698272705
+        },
+        "classification": {
+          "video_single": {
+            "Top1": 79.35323119163513,
+            "Top5": 95.27363181114197,
+            "MacroF1": 78.42983219988284
+          },
+          "audio_single": {
+            "Top1": 82.58706331253052,
+            "Top5": 97.26368188858032,
+            "MacroF1": 79.90436712322256
+          },
+          "video_joint": {
+            "Top1": 79.35323119163513,
+            "Top5": 95.27363181114197,
+            "MacroF1": 78.42983219988284
+          },
+          "audio_joint": {
+            "Top1": 82.58706331253052,
+            "Top5": 97.26368188858032,
+            "MacroF1": 79.90436712322256
+          },
+          "video+audio_fused": {
+            "Top1": 86.56716346740723,
+            "Top5": 98.75621795654297,
+            "MacroF1": 84.5306555862601
+          }
+        }
+      },
+      "R=2": {
+        "emergent_independent": {
+          "video_to_audio": {
+            "R@1": 54.975124378109456,
+            "R@5": 85.07462686567165,
+            "R@10": 94.27860696517413,
+            "MedR": 1.0,
+            "MeanR": 3.5945273631840795
+          },
+          "audio_to_video": {
+            "R@1": 49.25373134328358,
+            "R@5": 83.83084577114428,
+            "R@10": 93.53233830845771,
+            "MedR": 2.0,
+            "MeanR": 3.699004975124378
+          }
+        },
+        "modality_gap_independent": {
+          "modality_gap_l2": 0.3359169363975525,
+          "paired_cosine": 0.398688942193985,
+          "alignment_l2": 1.2026225328445435
+        },
+        "modality_gap_joint": {
+          "modality_gap_l2": 0.7790650725364685,
+          "paired_cosine": 0.4254342317581177,
+          "alignment_l2": 1.1491317749023438
+        },
+        "classification": {
+          "video_single": {
+            "Top1": 91.29353165626526,
+            "Top5": 97.76119589805603,
+            "MacroF1": 91.45338938442126
+          },
+          "audio_single": {
+            "Top1": 88.55721354484558,
+            "Top5": 98.50746393203735,
+            "MacroF1": 86.81510213379498
+          },
+          "video_joint": {
+            "Top1": 93.78109574317932,
+            "Top5": 98.50746393203735,
+            "MacroF1": 93.77101628123069
+          },
+          "audio_joint": {
+            "Top1": 94.02984976768494,
+            "Top5": 99.25373196601868,
+            "MacroF1": 94.15273575408257
+          },
+          "video+audio_fused": {
+            "Top1": 93.53233575820923,
+            "Top5": 99.00497794151306,
+            "MacroF1": 93.68257963457864
+          }
+        }
+      },
+      "R=3": {
+        "emergent_independent": {
+          "video_to_audio": {
+            "R@1": 54.975124378109456,
+            "R@5": 85.07462686567165,
+            "R@10": 94.27860696517413,
+            "MedR": 1.0,
+            "MeanR": 3.5945273631840795
+          },
+          "audio_to_video": {
+            "R@1": 49.25373134328358,
+            "R@5": 83.83084577114428,
+            "R@10": 93.53233830845771,
+            "MedR": 2.0,
+            "MeanR": 3.699004975124378
+          }
+        },
+        "modality_gap_independent": {
+          "modality_gap_l2": 0.3359169363975525,
+          "paired_cosine": 0.398688942193985,
+          "alignment_l2": 1.2026225328445435
+        },
+        "modality_gap_joint": {
+          "modality_gap_l2": 0.7790650725364685,
+          "paired_cosine": 0.4254342317581177,
+          "alignment_l2": 1.1491317749023438
+        },
+        "classification": {
+          "video_single": {
+            "Top1": 91.29353165626526,
+            "Top5": 97.76119589805603,
+            "MacroF1": 91.45338938442126
+          },
+          "audio_single": {
+            "Top1": 88.55721354484558,
+            "Top5": 98.50746393203735,
+            "MacroF1": 86.81510213379498
+          },
+          "video_joint": {
+            "Top1": 93.78109574317932,
+            "Top5": 98.50746393203735,
+            "MacroF1": 93.77101628123069
+          },
+          "audio_joint": {
+            "Top1": 94.02984976768494,
+            "Top5": 99.25373196601868,
+            "MacroF1": 94.15273575408257
+          },
+          "video+audio_fused": {
+            "Top1": 93.53233575820923,
+            "Top5": 99.00497794151306,
+            "MacroF1": 93.68257963457864
+          }
+        }
+      }
+    },
+    "avg_rounds_executed": 1.0,
+    "ms_per_sample": 11.136146385572136,
+    "num_samples": 402
+  }
+}

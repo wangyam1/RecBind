@@ -1,0 +1,441 @@
+{
+  "dataset": "llvip",
+  "topology": "zero_shot",
+  "num_rounds": 1,
+  "clean": {
+    "per_round": {
+      "R=1": {
+        "emergent_independent": {
+          "image_to_thermal": {
+            "R@1": 0.2,
+            "R@5": 2.1,
+            "R@10": 4.1,
+            "MedR": 304.5,
+            "MeanR": 367.097
+          },
+          "thermal_to_image": {
+            "R@1": 0.6,
+            "R@5": 1.8,
+            "R@10": 3.0,
+            "MedR": 325.5,
+            "MeanR": 373.287
+          }
+        },
+        "modality_gap_independent": {
+          "modality_gap_l2": 0.8495938777923584,
+          "paired_cosine": 0.2961759865283966,
+          "alignment_l2": 1.4076483249664307
+        },
+        "modality_gap_joint": {
+          "modality_gap_l2": 0.8495938777923584,
+          "paired_cosine": 0.2961759865283966,
+          "alignment_l2": 1.4076483249664307
+        },
+        "classification": {
+          "image_single": {
+            "Top1": 71.20000123977661,
+            "Top5": 100.0,
+            "MacroF1": 71.08886559936396
+          },
+          "thermal_single": {
+            "Top1": 66.29999876022339,
+            "Top5": 100.0,
+            "MacroF1": 65.81591923224785
+          },
+          "image_joint": {
+            "Top1": 71.20000123977661,
+            "Top5": 100.0,
+            "MacroF1": 71.08886559936396
+          },
+          "thermal_joint": {
+            "Top1": 66.29999876022339,
+            "Top5": 100.0,
+            "MacroF1": 65.81591923224785
+          },
+          "image+thermal_fused": {
+            "Top1": 73.4000027179718,
+            "Top5": 100.0,
+            "MacroF1": 73.38466956967213
+          }
+        }
+      }
+    },
+    "avg_rounds_executed": 1.0,
+    "ms_per_sample": 14.055933379999715,
+    "num_samples": 1000
+  },
+  "stress_suite": {
+    "rgb_darken_0.9": {
+      "per_round": {
+        "R=1": {
+          "emergent_independent": {
+            "image_to_thermal": {
+              "R@1": 0.1,
+              "R@5": 1.5,
+              "R@10": 2.5,
+              "MedR": 378.0,
+              "MeanR": 411.349
+            },
+            "thermal_to_image": {
+              "R@1": 0.1,
+              "R@5": 0.6,
+              "R@10": 1.6,
+              "MedR": 341.5,
+              "MeanR": 387.53
+            }
+          },
+          "modality_gap_independent": {
+            "modality_gap_l2": 0.949049711227417,
+            "paired_cosine": 0.21720874309539795,
+            "alignment_l2": 1.5655827522277832
+          },
+          "modality_gap_joint": {
+            "modality_gap_l2": 0.949049711227417,
+            "paired_cosine": 0.21720874309539795,
+            "alignment_l2": 1.5655827522277832
+          },
+          "classification": {
+            "image_single": {
+              "Top1": 73.19999933242798,
+              "Top5": 100.0,
+              "MacroF1": 72.51383538659087
+            },
+            "thermal_single": {
+              "Top1": 66.29999876022339,
+              "Top5": 100.0,
+              "MacroF1": 65.81591923224785
+            },
+            "image_joint": {
+              "Top1": 73.19999933242798,
+              "Top5": 100.0,
+              "MacroF1": 72.51383538659087
+            },
+            "thermal_joint": {
+              "Top1": 66.29999876022339,
+              "Top5": 100.0,
+              "MacroF1": 65.81591923224785
+            },
+            "image+thermal_fused": {
+              "Top1": 73.90000224113464,
+              "Top5": 100.0,
+              "MacroF1": 73.24040268580234
+            }
+          }
+        }
+      },
+      "avg_rounds_executed": 1.0,
+      "ms_per_sample": 14.156628785000066,
+      "num_samples": 1000
+    },
+    "rgb_noise_0.8": {
+      "per_round": {
+        "R=1": {
+          "emergent_independent": {
+            "image_to_thermal": {
+              "R@1": 0.3,
+              "R@5": 0.8,
+              "R@10": 1.3,
+              "MedR": 442.0,
+              "MeanR": 462.51
+            },
+            "thermal_to_image": {
+              "R@1": 0.2,
+              "R@5": 1.2,
+              "R@10": 1.9,
+              "MedR": 460.5,
+              "MeanR": 471.866
+            }
+          },
+          "modality_gap_independent": {
+            "modality_gap_l2": 1.0664170980453491,
+            "paired_cosine": 0.15677578747272491,
+            "alignment_l2": 1.6864486932754517
+          },
+          "modality_gap_joint": {
+            "modality_gap_l2": 1.0664170980453491,
+            "paired_cosine": 0.15677578747272491,
+            "alignment_l2": 1.6864486932754517
+          },
+          "classification": {
+            "image_single": {
+              "Top1": 52.70000100135803,
+              "Top5": 100.0,
+              "MacroF1": 39.651047813466874
+            },
+            "thermal_single": {
+              "Top1": 66.29999876022339,
+              "Top5": 100.0,
+              "MacroF1": 65.81591923224785
+            },
+            "image_joint": {
+              "Top1": 52.70000100135803,
+              "Top5": 100.0,
+              "MacroF1": 39.651047813466874
+            },
+            "thermal_joint": {
+              "Top1": 66.29999876022339,
+              "Top5": 100.0,
+              "MacroF1": 65.81591923224785
+            },
+            "image+thermal_fused": {
+              "Top1": 56.199997663497925,
+              "Top5": 100.0,
+              "MacroF1": 47.03389830508475
+            }
+          }
+        }
+      },
+      "avg_rounds_executed": 1.0,
+      "ms_per_sample": 14.290495094000107,
+      "num_samples": 1000
+    },
+    "rgb_missing": {
+      "per_round": {
+        "R=1": {
+          "emergent_independent": {
+            "image_to_thermal": {
+              "R@1": 0.1,
+              "R@5": 0.5,
+              "R@10": 1.0,
+              "MedR": 500.5,
+              "MeanR": 500.503
+            },
+            "thermal_to_image": {
+              "R@1": 99.2,
+              "R@5": 99.2,
+              "R@10": 99.2,
+              "MedR": 1.0,
+              "MeanR": 8.936
+            }
+          },
+          "modality_gap_independent": {
+            "modality_gap_l2": 1.1999937295913696,
+            "paired_cosine": 0.09500537812709808,
+            "alignment_l2": 1.8099896907806396
+          },
+          "modality_gap_joint": {
+            "modality_gap_l2": 1.1999937295913696,
+            "paired_cosine": 0.09500537812709808,
+            "alignment_l2": 1.8099896907806396
+          },
+          "classification": {
+            "image_single": {
+              "Top1": 50.300002098083496,
+              "Top5": 100.0,
+              "MacroF1": 33.4664005322688
+            },
+            "thermal_single": {
+              "Top1": 66.29999876022339,
+              "Top5": 100.0,
+              "MacroF1": 65.81591923224785
+            },
+            "image_joint": {
+              "Top1": 50.300002098083496,
+              "Top5": 100.0,
+              "MacroF1": 33.4664005322688
+            },
+            "thermal_joint": {
+              "Top1": 66.29999876022339,
+              "Top5": 100.0,
+              "MacroF1": 65.81591923224785
+            },
+            "image+thermal_fused": {
+              "Top1": 62.90000081062317,
+              "Top5": 100.0,
+              "MacroF1": 59.959376575048104
+            }
+          }
+        }
+      },
+      "avg_rounds_executed": 1.0,
+      "ms_per_sample": 13.416900795000402,
+      "num_samples": 1000
+    },
+    "ir_blur_0.8": {
+      "per_round": {
+        "R=1": {
+          "emergent_independent": {
+            "image_to_thermal": {
+              "R@1": 0.3,
+              "R@5": 1.0,
+              "R@10": 2.0,
+              "MedR": 445.0,
+              "MeanR": 457.157
+            },
+            "thermal_to_image": {
+              "R@1": 0.5,
+              "R@5": 1.2,
+              "R@10": 2.0,
+              "MedR": 428.0,
+              "MeanR": 455.021
+            }
+          },
+          "modality_gap_independent": {
+            "modality_gap_l2": 0.9074872732162476,
+            "paired_cosine": 0.2985805571079254,
+            "alignment_l2": 1.4028393030166626
+          },
+          "modality_gap_joint": {
+            "modality_gap_l2": 0.9074872732162476,
+            "paired_cosine": 0.2985805571079254,
+            "alignment_l2": 1.4028393030166626
+          },
+          "classification": {
+            "image_single": {
+              "Top1": 71.20000123977661,
+              "Top5": 100.0,
+              "MacroF1": 71.08886559936396
+            },
+            "thermal_single": {
+              "Top1": 50.90000033378601,
+              "Top5": 100.0,
+              "MacroF1": 35.46937160836349
+            },
+            "image_joint": {
+              "Top1": 71.20000123977661,
+              "Top5": 100.0,
+              "MacroF1": 71.08886559936396
+            },
+            "thermal_joint": {
+              "Top1": 50.90000033378601,
+              "Top5": 100.0,
+              "MacroF1": 35.46937160836349
+            },
+            "image+thermal_fused": {
+              "Top1": 70.3000009059906,
+              "Top5": 100.0,
+              "MacroF1": 68.33685323758341
+            }
+          }
+        }
+      },
+      "avg_rounds_executed": 1.0,
+      "ms_per_sample": 14.924945590999869,
+      "num_samples": 1000
+    },
+    "ir_noise_0.8": {
+      "per_round": {
+        "R=1": {
+          "emergent_independent": {
+            "image_to_thermal": {
+              "R@1": 0.2,
+              "R@5": 0.8,
+              "R@10": 1.5,
+              "MedR": 461.0,
+              "MeanR": 478.632
+            },
+            "thermal_to_image": {
+              "R@1": 0.1,
+              "R@5": 0.5,
+              "R@10": 1.3,
+              "MedR": 493.5,
+              "MeanR": 496.827
+            }
+          },
+          "modality_gap_independent": {
+            "modality_gap_l2": 1.1980620622634888,
+            "paired_cosine": 0.05049828439950943,
+            "alignment_l2": 1.8990037441253662
+          },
+          "modality_gap_joint": {
+            "modality_gap_l2": 1.1980620622634888,
+            "paired_cosine": 0.05049828439950943,
+            "alignment_l2": 1.8990037441253662
+          },
+          "classification": {
+            "image_single": {
+              "Top1": 71.20000123977661,
+              "Top5": 100.0,
+              "MacroF1": 71.08886559936396
+            },
+            "thermal_single": {
+              "Top1": 50.80000162124634,
+              "Top5": 100.0,
+              "MacroF1": 35.086867492769834
+            },
+            "image_joint": {
+              "Top1": 71.20000123977661,
+              "Top5": 100.0,
+              "MacroF1": 71.08886559936396
+            },
+            "thermal_joint": {
+              "Top1": 50.80000162124634,
+              "Top5": 100.0,
+              "MacroF1": 35.086867492769834
+            },
+            "image+thermal_fused": {
+              "Top1": 59.50000286102295,
+              "Top5": 100.0,
+              "MacroF1": 51.73969463738637
+            }
+          }
+        }
+      },
+      "avg_rounds_executed": 1.0,
+      "ms_per_sample": 13.93714641700035,
+      "num_samples": 1000
+    },
+    "ir_missing": {
+      "per_round": {
+        "R=1": {
+          "emergent_independent": {
+            "image_to_thermal": {
+              "R@1": 98.8,
+              "R@5": 98.8,
+              "R@10": 99.2,
+              "MedR": 1.0,
+              "MeanR": 8.968
+            },
+            "thermal_to_image": {
+              "R@1": 0.1,
+              "R@5": 0.5,
+              "R@10": 1.0,
+              "MedR": 500.5,
+              "MeanR": 500.498
+            }
+          },
+          "modality_gap_independent": {
+            "modality_gap_l2": 1.079555630683899,
+            "paired_cosine": 0.22573760151863098,
+            "alignment_l2": 1.548525094985962
+          },
+          "modality_gap_joint": {
+            "modality_gap_l2": 1.079555630683899,
+            "paired_cosine": 0.22573760151863098,
+            "alignment_l2": 1.548525094985962
+          },
+          "classification": {
+            "image_single": {
+              "Top1": 71.20000123977661,
+              "Top5": 100.0,
+              "MacroF1": 71.08886559936396
+            },
+            "thermal_single": {
+              "Top1": 50.300002098083496,
+              "Top5": 100.0,
+              "MacroF1": 33.4664005322688
+            },
+            "image_joint": {
+              "Top1": 71.20000123977661,
+              "Top5": 100.0,
+              "MacroF1": 71.08886559936396
+            },
+            "thermal_joint": {
+              "Top1": 50.300002098083496,
+              "Top5": 100.0,
+              "MacroF1": 33.4664005322688
+            },
+            "image+thermal_fused": {
+              "Top1": 60.69999933242798,
+              "Top5": 100.0,
+              "MacroF1": 53.52143158721354
+            }
+          }
+        }
+      },
+      "avg_rounds_executed": 1.0,
+      "ms_per_sample": 13.8401240029998,
+      "num_samples": 1000
+    }
+  }
+}

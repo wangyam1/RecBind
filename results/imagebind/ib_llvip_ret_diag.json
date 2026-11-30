@@ -1,0 +1,68 @@
+{
+  "dataset": "llvip",
+  "split": "test",
+  "num_samples": 500,
+  "modalities": [
+    "image",
+    "thermal"
+  ],
+  "corruption": {
+    "a": null,
+    "sev_a": 0.0,
+    "b": null,
+    "sev_b": 0.0
+  },
+  "mid_layer_spectral": {
+    "rank_a": {
+      "erank": 31.014028549194336,
+      "top3_var_pct": 34.522444009780884,
+      "top16_var_pct": 72.0754623413086,
+      "top32_var_pct": 87.49290108680725
+    },
+    "rank_b": {
+      "erank": 28.041173934936523,
+      "top3_var_pct": 36.51309609413147,
+      "top16_var_pct": 74.74201917648315,
+      "top32_var_pct": 89.01705741882324
+    },
+    "grassmann_omega_16": null,
+    "raw_cosine": null
+  },
+  "output_spectral": {
+    "rank_a": {
+      "erank": 22.658594131469727,
+      "top3_var_pct": 43.2031512260437,
+      "top16_var_pct": 80.50214648246765,
+      "top32_var_pct": 91.16287231445312
+    },
+    "rank_b": {
+      "erank": 14.202886581420898,
+      "top3_var_pct": 55.973708629608154,
+      "top16_var_pct": 89.48459029197693,
+      "top32_var_pct": 96.22529745101929
+    },
+    "grassmann_omega_16": 0.23194144666194916,
+    "raw_cosine": 0.12861120700836182
+  },
+  "modality_gap": {
+    "modality_gap_l2": 1.0032466650009155,
+    "paired_cosine": 0.12861120700836182,
+    "alignment_l2": 1.742777943611145
+  },
+  "emergent_retrieval": {
+    "image_to_thermal": {
+      "R@1": 1.6,
+      "R@5": 6.6,
+      "R@10": 11.2,
+      "MedR": 93.5,
+      "MeanR": 139.052
+    },
+    "thermal_to_image": {
+      "R@1": 1.6,
+      "R@5": 7.2,
+      "R@10": 11.2,
+      "MedR": 77.0,
+      "MeanR": 133.37
+    }
+  }
+}

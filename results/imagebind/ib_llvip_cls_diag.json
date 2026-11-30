@@ -1,0 +1,90 @@
+{
+  "dataset": "llvip",
+  "split": "test",
+  "num_samples": 1000,
+  "modalities": [
+    "image",
+    "thermal"
+  ],
+  "corruption": {
+    "a": null,
+    "sev_a": 0.0,
+    "b": null,
+    "sev_b": 0.0
+  },
+  "mid_layer_spectral": {
+    "rank_a": {
+      "erank": 31.9766788482666,
+      "top3_var_pct": 36.15349531173706,
+      "top16_var_pct": 68.5805082321167,
+      "top32_var_pct": 83.8988184928894
+    },
+    "rank_b": {
+      "erank": 30.981584548950195,
+      "top3_var_pct": 36.553388833999634,
+      "top16_var_pct": 70.8516538143158,
+      "top32_var_pct": 85.9517514705658
+    },
+    "grassmann_omega_16": null,
+    "raw_cosine": null
+  },
+  "output_spectral": {
+    "rank_a": {
+      "erank": 28.5130558013916,
+      "top3_var_pct": 38.36665153503418,
+      "top16_var_pct": 70.7720696926117,
+      "top32_var_pct": 85.82637310028076
+    },
+    "rank_b": {
+      "erank": 17.696523666381836,
+      "top3_var_pct": 51.74645185470581,
+      "top16_var_pct": 84.58322882652283,
+      "top32_var_pct": 94.18244361877441
+    },
+    "grassmann_omega_16": 0.2463832050561905,
+    "raw_cosine": 0.2961759865283966
+  },
+  "modality_gap": {
+    "modality_gap_l2": 0.8495938777923584,
+    "paired_cosine": 0.2961759865283966,
+    "alignment_l2": 1.4076483249664307
+  },
+  "emergent_retrieval": {
+    "image_to_thermal": {
+      "R@1": 0.2,
+      "R@5": 2.1,
+      "R@10": 4.1,
+      "MedR": 304.5,
+      "MeanR": 367.097
+    },
+    "thermal_to_image": {
+      "R@1": 0.6,
+      "R@5": 1.8,
+      "R@10": 3.0,
+      "MedR": 325.5,
+      "MeanR": 373.287
+    }
+  },
+  "zero_shot_classification": {
+    "image_to_text": {
+      "Top1": 71.20000123977661,
+      "Top5": 100.0,
+      "MacroF1": 71.08886559936396
+    },
+    "thermal_to_text": {
+      "Top1": 66.29999876022339,
+      "Top5": 100.0,
+      "MacroF1": 65.81591923224785
+    },
+    "image+thermal_naive_to_text": {
+      "Top1": 73.4000027179718,
+      "Top5": 100.0,
+      "MacroF1": 73.38466956967213
+    },
+    "image+thermal_entropy_weighted_to_text": {
+      "Top1": 73.4000027179718,
+      "Top5": 100.0,
+      "MacroF1": 73.38466956967213
+    }
+  }
+}
